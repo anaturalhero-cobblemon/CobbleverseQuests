@@ -403,6 +403,57 @@ public final class QuestAdminNetworking {
         );
     }
 
+    private static String normalizeDescription(
+            String value) {
+
+        if (value == null) {
+
+            return "";
+        }
+
+        return value
+            .replace("\r\n", "\n")
+            .replace('\r', '\n');
+    }
+
+    private static boolean validDescription(
+            String value) {
+
+        if (value == null
+                || value.length() > 500) {
+
+            return false;
+        }
+
+        String normalized =
+            normalizeDescription(value);
+
+        // Allow up to 12 explicit lines.
+        // Automatic visual wrapping is separate.
+
+        long lineCount = 1L
+            + normalized.chars()
+                .filter(c -> c == '\n')
+                .count();
+
+        if (lineCount > 12) {
+
+            return false;
+        }
+
+        // Permit line breaks but reject other
+        // control characters and formatting codes.
+
+        return normalized.chars().noneMatch(
+            c -> c == 0x00A7
+                || (
+                    Character.isISOControl(c)
+                    && c != '\n'
+                )
+        );
+    }
+
+
     private static boolean validPeriod(
             String period) {
 
@@ -673,8 +724,7 @@ public final class QuestAdminNetworking {
 
         if (edit == null
                 || !validText(edit.title(), 100, false)
-                || !validText(
-                    edit.description(), 500, true)
+                || !validDescription(edit.description())
                 || !validText(
                     edit.category(), 64, false)
                 || edit.required() < 1
@@ -736,8 +786,8 @@ public final class QuestAdminNetworking {
 
         updated.title = edit.title().trim();
 
-        updated.description =
-            edit.description().trim();
+updated.description =
+    normalizeDescription(edit.description()).strip();
 
         updated.category =
             edit.category().trim();
