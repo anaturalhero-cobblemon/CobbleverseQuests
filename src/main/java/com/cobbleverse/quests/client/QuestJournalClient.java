@@ -83,20 +83,25 @@ ClientPlayNetworking.registerGlobalReceiver(
             return;
         }
 
-        context.client().execute(() -> {
+context.client().execute(() -> {
 
-            if (context.client().currentScreen
-                    instanceof QuestAdminScreen screen) {
+    if (context.client().currentScreen
+            instanceof QuestEditScreen editor) {
 
-                screen.applyAdminData(data);
+        editor.applyAdminData(data);
 
-            } else if (data.openScreen()) {
+    } else if (context.client().currentScreen
+            instanceof QuestAdminScreen screen) {
 
-                context.client().setScreen(
-                    new QuestAdminScreen(data.quests())
-                );
-            }
-        });
+        screen.applyAdminData(data);
+
+    } else if (data.openScreen()) {
+
+        context.client().setScreen(
+            new QuestAdminScreen(data.quests())
+        );
+    }
+});
     }
 );
         // Receive journal information.
