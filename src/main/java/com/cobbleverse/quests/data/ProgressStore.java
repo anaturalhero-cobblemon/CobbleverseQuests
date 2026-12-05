@@ -71,6 +71,83 @@ if (value.eventItemTurnIns == null)
         }
     }
 
+    /**
+     * Check whether any stored player has progress,
+     * claimed rewards or submitted items for a quest.
+     *
+     * Includes offline players.
+     *
+     * Does not delete or modify player records.
+     */
+    public static synchronized boolean hasQuestHistory(
+            String questId) {
+
+        if (questId == null || questId.isBlank()) {
+
+            // Fail closed for invalid quest IDs.
+            return true;
+        }
+
+        LocalDate now = LocalDate.now(
+            ZoneId.of("America/Los_Angeles")
+        );
+
+        String today = now.toString();
+
+        WeekFields wf = WeekFields.ISO;
+
+        String thisWeek =
+            now.get(wf.weekBasedYear())
+                + "-W"
+                + now.get(wf.weekOfWeekBasedYear());
+
+        for (PlayerProgress progress : DATA.values()) {
+
+            // Current daily progress.
+
+            if (today.equals(progress.dailyStamp)) {
+
+                if (progress.daily.containsKey(questId)
+                        || progress.dailyClaimed
+                            .contains(questId)
+                        || progress.dailyItemTurnIns
+                            .containsKey(questId)) {
+
+                    return true;
+                }
+            }
+
+            // Current weekly progress.
+
+            if (thisWeek.equals(progress.weeklyStamp)) {
+
+                if (progress.weekly.containsKey(questId)
+                        || progress.weeklyClaimed
+                            .contains(questId)
+                        || progress.weeklyItemTurnIns
+                            .containsKey(questId)) {
+
+                    return true;
+                }
+            }
+
+            // Event progress does not expire
+            // through daily or weekly resets.
+
+            if (progress.event.containsKey(questId)
+                    || progress.eventClaimed
+                        .contains(questId)
+                    || progress.eventItemTurnIns
+                        .containsKey(questId)) {
+
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+
     public static Vec3d getLastPosition(UUID uuid) { return LAST_POSITIONS.get(uuid); }
     public static void setLastPosition(UUID uuid, Vec3d position) { LAST_POSITIONS.put(uuid, position); }
 
