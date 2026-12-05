@@ -18,6 +18,8 @@ public final class QuestDefinition {
     public int required = 5;
     public String period = "daily";
     public boolean enabled = true;
+    /** Relative chance of selection from the daily/weekly pool; 0 excludes this quest. */
+    public int selectionWeight = 1;
     public List<String> rewardCommands = new ArrayList<>();
 
     public QuestDefinition() {}

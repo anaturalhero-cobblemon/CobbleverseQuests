@@ -37,6 +37,18 @@ public final class QuestConfig {
                 QUESTS.clear();
                 if (loaded != null) QUESTS.addAll(loaded);
             }
+
+            // Add newly introduced built-in templates to existing configs without
+            // overwriting any quest definitions the server owner has already edited.
+            boolean addedDefaults = false;
+            for (QuestDefinition defaultQuest : defaultQuests()) {
+                if (QUESTS.stream().noneMatch(existing -> existing.id.equals(defaultQuest.id))) {
+                    QUESTS.add(defaultQuest);
+                    addedDefaults = true;
+                }
+            }
+            if (addedDefaults) save();
+
             CobbleverseQuests.LOGGER.info("Loaded {} quest definitions.", QUESTS.size());
         } catch (Exception exception) {
             CobbleverseQuests.LOGGER.error("Could not load quest configuration.", exception);
@@ -114,6 +126,8 @@ public final class QuestConfig {
         list.add(new QuestDefinition("weekly_catch_50", "The Long Pokédex Grind", "Catch 50 Pokémon this week.", "catching", "catch_any", "*", 50, "weekly", List.of("give {player} cobblemon:ultra_ball 10")));
         list.add(new QuestDefinition("weekly_battle_15", "Tournament Season", "Win 15 Pokémon battles this week.", "battling", "battle_win", "*", 15, "weekly", List.of("give {player} minecraft:emerald 16")));
         list.add(new QuestDefinition("weekly_walk_3000", "The Scenic Route", "Travel 3,000 blocks on foot this week.", "exploration", "walk_blocks", "*", 3000, "weekly", List.of("give {player} minecraft:gold_ingot 5")));
+        list.add(new QuestDefinition("weekly_mine_256", "Deep Pockets", "Break 256 blocks this week.", "gathering", "block_break", "*", 256, "weekly", List.of("give {player} minecraft:diamond 2")));
+        list.add(new QuestDefinition("weekly_catch_water_25", "Tidepool Research", "Catch 25 Water-type Pokémon this week.", "catching", "catch_type", "water", 25, "weekly", List.of("give {player} cobblemon:ultra_ball 5")));
         return list;
     }
 }
