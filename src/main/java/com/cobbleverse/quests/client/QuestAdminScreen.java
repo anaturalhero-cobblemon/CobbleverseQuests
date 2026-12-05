@@ -2,7 +2,11 @@
 package com.cobbleverse.quests.client;
 
 import com.cobbleverse.quests.config.QuestDefinition;
+import com.cobbleverse.quests.network.QuestAdminNetworking;
+import com.cobbleverse.quests.network.QuestAdminNetworking.AdminData;
 import com.cobbleverse.quests.network.QuestAdminNetworking.AdminRequestPayload;
+import com.cobbleverse.quests.network.QuestAdminNetworking.AdminEditPayload;
+import com.cobbleverse.quests.network.QuestAdminNetworking.AdminEditRequest;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 
@@ -53,10 +57,27 @@ public final class QuestAdminScreen extends Screen {
         0xFFFFE6A1
     };
 
-    private static final int LIST_TOP = 74;
-    private static final int ROW_HEIGHT = 18;
+    private static final int LIST_TOP = 84;
+    private static final int ROW_HEIGHT = 16;
     private static final int VISIBLE_ROWS = 5;
     private static final int DETAILS_TOP = 178;
+
+    private static final int CREATE_X = 302;
+    private static final int CREATE_Y = 60;
+    private static final int CREATE_W = 110;
+    private static final int CREATE_H = 20;
+
+    private static final int ACTION_X = 16;
+    private static final int ACTION_Y = 225;
+    private static final int ACTION_W = 94;
+    private static final int ACTION_H = 20;
+    private static final int ACTION_STEP = 98;
+
+    private static final long REQUEST_COOLDOWN =
+        600_000_000L;
+
+    private static final long REQUEST_TIMEOUT =
+        5_000_000_000L;
 
     private List<QuestDefinition> quests;
 
@@ -67,6 +88,20 @@ public final class QuestAdminScreen extends Screen {
     private float scale = 1.0f;
     private float offsetX;
     private float offsetY;
+
+    private String statusMessage = "Ready.";
+    private boolean statusSuccess = true;
+
+    private boolean awaitingResponse = false;
+    private boolean refreshRequired = false;
+
+    private long lastRequest = System.nanoTime();
+    private long requestStarted = 0L;
+
+    private String confirmationAction = "";
+    private String confirmationId = "";
+    private String confirmationTitle = "";
+    private String confirmationRevision = "";
 
     public QuestAdminScreen(
             List<QuestDefinition> quests) {
@@ -83,19 +118,83 @@ public final class QuestAdminScreen extends Screen {
 
         quests = List.copyOf(entries);
 
+        if (previous != null) {
+
+            selectQuest(previous.id);
+        }
+
+        ensureSelectionVisible();
+    }
+
+    // Receive the updated configuration and
+    // the result of an administrative action.
+
+    public void applyAdminData(AdminData data) {
+
+        updateQuests(data.quests());
+
+        awaitingResponse = false;
+        refreshRequired = false;
+
+        clearConfirmation();
+
+        if (data.selectedQuestId() != null
+                && !data.selectedQuestId().isBlank()) {
+
+            selectQuest(data.selectedQuestId());
+        }
+
+        if (data.message() != null
+                && !data.message().isBlank()) {
+
+            statusMessage = data.message();
+            statusSuccess = data.success();
+
+        } else {
+
+            statusMessage = "Quest pool refreshed.";
+            statusSuccess = true;
+        }
+
+        ensureSelectionVisible();
+    }
+
+    private void selectQuest(String id) {
+
+        if (id == null || id.isBlank()) {
+
+            return;
+        }
+
+        QuestDefinition found = quests.stream()
+            .filter(q -> id.equals(q.id))
+            .findFirst()
+            .orElse(null);
+
+        if (found == null) {
+
+            return;
+        }
+
+        for (int i = 0; i < TABS.length; i++) {
+
+            if (TABS[i].equalsIgnoreCase(
+                    found.period)) {
+
+                tab = i;
+                break;
+            }
+        }
+
         List<QuestDefinition> visible =
             visibleQuests();
 
-        if (previous != null) {
+        for (int i = 0; i < visible.size(); i++) {
 
-            for (int i = 0; i < visible.size(); i++) {
+            if (id.equals(visible.get(i).id)) {
 
-                if (previous.id.equals(
-                        visible.get(i).id)) {
-
-                    selected = i;
-                    break;
-                }
+                selected = i;
+                break;
             }
         }
 
@@ -274,6 +373,37 @@ public final class QuestAdminScreen extends Screen {
         );
     }
 
+    private void drawButton(
+            DrawContext context,
+            String label,
+            int x, int y, int w, int h,
+            int fill,
+            boolean enabled,
+            double mx, double my) {
+
+        boolean hovered = enabled
+            && inside(mx, my, x, y, w, h);
+
+        panel(
+            context,
+            x, y, w, h,
+            INK,
+            enabled ? BLUE : 0xFF969B98,
+            !enabled
+                ? DISABLED
+                : hovered ? GOLD : fill
+        );
+
+        centeredText(
+            context,
+            label,
+            x,
+            y + (h - 8) / 2,
+            w,
+            enabled ? INK : 0xFF777D79
+        );
+    }
+
     private void drawPokeball(
             DrawContext context,
             int x, int y) {
@@ -360,15 +490,195 @@ public final class QuestAdminScreen extends Screen {
         return 0xFFA89BBA;
     }
 
-    private void requestRefresh() {
+    // Prevent rapid repeated clicks and
+    // simultaneous administrative requests.
 
-        if (ClientPlayNetworking.canSend(
-                AdminRequestPayload.ID)) {
+    private boolean requestAvailable() {
 
-            ClientPlayNetworking.send(
-                new AdminRequestPayload("refresh")
+        return !awaitingResponse
+            && System.nanoTime() - lastRequest
+                >= REQUEST_COOLDOWN;
+    }
+
+    private boolean mutationsAvailable() {
+
+        return requestAvailable()
+            && !refreshRequired
+            && ClientPlayNetworking.canSend(
+                AdminEditPayload.ID
+            );
+    }
+
+    private void beginRequest() {
+
+        lastRequest = System.nanoTime();
+        requestStarted = lastRequest;
+
+        awaitingResponse = true;
+
+        statusMessage = "Waiting for server...";
+        statusSuccess = true;
+    }
+
+    private void setError(String message) {
+
+        statusMessage = message;
+        statusSuccess = false;
+    }
+
+    @Override
+    public void tick() {
+
+        super.tick();
+
+        if (awaitingResponse
+                && System.nanoTime() - requestStarted
+                    >= REQUEST_TIMEOUT) {
+
+            awaitingResponse = false;
+            refreshRequired = true;
+
+            setError(
+                "No response. Press R to refresh "
+                    + "before making another change."
             );
         }
+    }
+
+    private void requestRefresh() {
+
+        if (!requestAvailable()) {
+
+            return;
+        }
+
+        if (!ClientPlayNetworking.canSend(
+                AdminRequestPayload.ID)) {
+
+            setError(
+                "Admin networking is unavailable."
+            );
+
+            return;
+        }
+
+        beginRequest();
+
+        ClientPlayNetworking.send(
+            new AdminRequestPayload("refresh")
+        );
+    }
+
+    private void sendMutation(
+            String action,
+            String id,
+            String period,
+            String revision) {
+
+        if (!mutationsAvailable()) {
+
+            return;
+        }
+
+        AdminEditRequest request =
+            new AdminEditRequest(
+                action,
+                id,
+                period,
+                revision,
+                null
+            );
+
+        beginRequest();
+
+        ClientPlayNetworking.send(
+            QuestAdminNetworking.editPayload(request)
+        );
+    }
+
+    private void createQuest() {
+
+        sendMutation(
+            "create",
+            "",
+            TABS[tab].toLowerCase(Locale.ROOT),
+            ""
+        );
+    }
+
+    private void duplicateQuest() {
+
+        QuestDefinition quest = selectedQuest();
+
+        if (quest == null) {
+
+            return;
+        }
+
+        sendMutation(
+            "duplicate",
+            quest.id,
+            quest.period,
+            QuestAdminNetworking.revision(quest)
+        );
+    }
+
+    // The actual editing screen is added
+    // during Step 25D.
+
+    private void openEditor() {
+
+        statusMessage =
+            "Basic quest editor is not available yet.";
+
+        statusSuccess = false;
+    }
+
+    private void openConfirmation(
+            String action,
+            QuestDefinition quest) {
+
+        if (quest == null
+                || !mutationsAvailable()) {
+
+            return;
+        }
+
+        confirmationAction = action;
+        confirmationId = quest.id;
+        confirmationTitle = quest.title;
+
+        confirmationRevision =
+            QuestAdminNetworking.revision(quest);
+    }
+
+    private boolean hasConfirmation() {
+
+        return !confirmationAction.isBlank();
+    }
+
+    private void clearConfirmation() {
+
+        confirmationAction = "";
+        confirmationId = "";
+        confirmationTitle = "";
+        confirmationRevision = "";
+    }
+
+    private void confirmAction() {
+
+        String action = confirmationAction;
+        String id = confirmationId;
+        String revision = confirmationRevision;
+
+        clearConfirmation();
+
+        sendMutation(
+            action,
+            id,
+            "",
+            revision
+        );
     }
 
     @Override
@@ -477,14 +787,24 @@ public final class QuestAdminScreen extends Screen {
                 context,
                 TABS[tab].toUpperCase(Locale.ROOT)
                     + " QUEST POOL",
-                12, 61, TAB_BORDERS[tab]
+                12, 66, TAB_BORDERS[tab]
             );
 
             rightText(
                 context,
                 enabled + "/" + entries.size()
                     + " ENABLED",
-                408, 61, INK
+                294, 66, INK
+            );
+
+            drawButton(
+                context,
+                "+ CREATE QUEST",
+                CREATE_X, CREATE_Y,
+                CREATE_W, CREATE_H,
+                GREEN,
+                mutationsAvailable(),
+                mx, my
             );
 
             if (entries.isEmpty()) {
@@ -492,7 +812,7 @@ public final class QuestAdminScreen extends Screen {
                 centeredText(
                     context,
                     "No quests in this category.",
-                    8, LIST_TOP + 35,
+                    8, LIST_TOP + 32,
                     W - 16, INK
                 );
             }
@@ -531,24 +851,24 @@ public final class QuestAdminScreen extends Screen {
 
                 if (index == selected) {
 
-                    drawCursor(context, 12, y + 4);
+                    drawCursor(context, 12, y + 3);
                 }
 
                 context.fill(
-                    24, y + 4,
-                    34, y + 14, INK
+                    24, y + 3,
+                    34, y + 13, INK
                 );
 
                 context.fill(
-                    25, y + 5,
-                    33, y + 13,
+                    25, y + 4,
+                    33, y + 12,
                     objectiveColor(quest)
                 );
 
                 drawText(
                     context,
                     trim(quest.title, 270),
-                    40, y + 5, INK
+                    40, y + 4, INK
                 );
 
                 rightText(
@@ -556,7 +876,7 @@ public final class QuestAdminScreen extends Screen {
                     quest.enabled
                         ? "ENABLED"
                         : "DISABLED",
-                    404, y + 5,
+                    404, y + 4,
                     quest.enabled
                         ? 0xFF407B42
                         : DARK_RED
@@ -580,10 +900,18 @@ public final class QuestAdminScreen extends Screen {
             rightText(
                 context,
                 "R: Refresh",
-                408, 167, INK
+                408, 167,
+                refreshRequired ? DARK_RED : INK
             );
 
             drawDetails(context, mx, my);
+
+            if (hasConfirmation()) {
+
+                drawConfirmation(
+                    context, mx, my
+                );
+            }
 
         } finally {
 
@@ -608,7 +936,7 @@ public final class QuestAdminScreen extends Screen {
 
             centeredText(
                 context,
-                "Select a quest to view its settings.",
+                "Select or create a quest.",
                 12, 200, W - 24, INK
             );
 
@@ -623,62 +951,194 @@ public final class QuestAdminScreen extends Screen {
             drawText(
                 context,
                 trim(quest.description, 380),
-                16, 197, INK
+                16, 196, INK
             );
 
             drawText(
                 context,
                 trim("ID: " + quest.id, 380),
-                16, 209, INK
+                16, 207, INK
             );
 
             drawText(
                 context,
                 trim(
-                    "Objective: " + quest.objective
-                        + " | Required: " + quest.required,
+                    quest.objective
+                        + " | Required: "
+                        + quest.required
+                        + " | Weight: "
+                        + quest.selectionWeight,
                     380
                 ),
-                16, 221, INK
-            );
-
-            drawText(
-                context,
-                "Weight: " + quest.selectionWeight,
-                16, 233, INK
-            );
-
-            String status = quest.enabled
-                ? "Enabled"
-                : "Disabled";
-
-            if ("event".equalsIgnoreCase(quest.period)) {
-
-                status += quest.eventEnd == null
-                    || quest.eventEnd.isBlank()
-                        ? " | Permanent"
-                        : " | Timed event";
-            }
-
-            drawText(
-                context,
-                trim(status, 260),
-                16, 245, INK
+                16, 218, INK
             );
         }
 
+        boolean available =
+            quest != null && mutationsAvailable();
+
+        // EDIT is intentionally disabled until
+        // the basic editor is implemented.
+
+        drawButton(
+            context,
+            "EDIT",
+            ACTION_X, ACTION_Y,
+            ACTION_W, ACTION_H,
+            CREAM,
+            false,
+            mx, my
+        );
+
+        drawButton(
+            context,
+            "DUPLICATE",
+            ACTION_X + ACTION_STEP,
+            ACTION_Y,
+            ACTION_W, ACTION_H,
+            CREAM,
+            available,
+            mx, my
+        );
+
+        drawButton(
+            context,
+            quest != null && quest.enabled
+                ? "DISABLE"
+                : "ENABLE",
+            ACTION_X + ACTION_STEP * 2,
+            ACTION_Y,
+            ACTION_W, ACTION_H,
+            quest != null && quest.enabled
+                ? GOLD : GREEN,
+            available,
+            mx, my
+        );
+
+        drawButton(
+            context,
+            "DELETE",
+            ACTION_X + ACTION_STEP * 3,
+            ACTION_Y,
+            ACTION_W, ACTION_H,
+            0xFFF3A29A,
+            available && !quest.enabled,
+            mx, my
+        );
+
+        drawText(
+            context,
+            trim(statusMessage, 380),
+            16, 248,
+            statusSuccess
+                ? 0xFF315D37
+                : 0xFF922E27
+        );
+    }
+
+    // FireRed-styled confirmation overlay.
+
+    private void drawConfirmation(
+            DrawContext context,
+            double mx, double my) {
+
+        context.fill(
+            4, 4, W - 4, H - 4,
+            0x88000000
+        );
+
         panel(
             context,
-            298, 235, 110, 21,
-            INK, BLUE,
-            inside(mx, my, 298, 235, 110, 21)
-                ? GOLD : CREAM
+            55, 76, 310, 116,
+            INK, DARK_RED, CREAM
+        );
+
+        context.fill(
+            59, 80, 361, 101, RED
+        );
+
+        String heading = switch (
+                confirmationAction) {
+
+            case "delete" -> "DELETE QUEST";
+            case "disable" -> "DISABLE QUEST";
+            case "enable" -> "ENABLE QUEST";
+            default -> "CONFIRM CHANGE";
+        };
+
+        centeredText(
+            context,
+            heading,
+            59, 87, 302, WHITE
         );
 
         centeredText(
             context,
-            "REFRESH",
-            298, 242, 110, INK
+            trim(confirmationTitle, 280),
+            63, 109, 294, INK
+        );
+
+        if ("delete".equals(confirmationAction)) {
+
+            centeredText(
+                context,
+                "This removes the quest definition.",
+                63, 125, 294, INK
+            );
+
+            centeredText(
+                context,
+                "Existing player progress is retained.",
+                63, 137, 294, INK
+            );
+
+        } else if (
+                "disable".equals(confirmationAction)) {
+
+            centeredText(
+                context,
+                "Players may lose access to this quest.",
+                63, 125, 294, INK
+            );
+
+            centeredText(
+                context,
+                "Existing progress will be retained.",
+                63, 137, 294, INK
+            );
+
+        } else {
+
+            centeredText(
+                context,
+                "Make this quest available again?",
+                63, 125, 294, INK
+            );
+
+            centeredText(
+                context,
+                "Normal rotation rules still apply.",
+                63, 137, 294, INK
+            );
+        }
+
+        drawButton(
+            context,
+            "CANCEL",
+            70, 160, 130, 22,
+            CREAM,
+            true,
+            mx, my
+        );
+
+        drawButton(
+            context,
+            "CONFIRM",
+            220, 160, 130, 22,
+            "delete".equals(confirmationAction)
+                ? 0xFFF3A29A : GREEN,
+            mutationsAvailable(),
+            mx, my
         );
     }
 
@@ -689,6 +1149,11 @@ public final class QuestAdminScreen extends Screen {
 
         if (button != 0) {
 
+            if (hasConfirmation()) {
+
+                return true;
+            }
+
             return super.mouseClicked(
                 mouseX, mouseY, button
             );
@@ -697,9 +1162,33 @@ public final class QuestAdminScreen extends Screen {
         double mx = (mouseX - offsetX) / scale;
         double my = (mouseY - offsetY) / scale;
 
+        // Modal confirmation blocks interaction
+        // with the underlying quest journal.
+
+        if (hasConfirmation()) {
+
+            if (inside(mx, my, 70, 160, 130, 22)) {
+
+                clearConfirmation();
+
+            } else if (
+                    inside(mx, my, 220, 160, 130, 22)
+                    && mutationsAvailable()) {
+
+                confirmAction();
+            }
+
+            return true;
+        }
+
         if (inside(mx, my, 380, 8, 32, 19)) {
 
             close();
+            return true;
+        }
+
+        if (awaitingResponse) {
+
             return true;
         }
 
@@ -715,6 +1204,19 @@ public final class QuestAdminScreen extends Screen {
                 changeTab(i);
                 return true;
             }
+        }
+
+        if (inside(
+                mx, my,
+                CREATE_X, CREATE_Y,
+                CREATE_W, CREATE_H)) {
+
+            if (mutationsAvailable()) {
+
+                createQuest();
+            }
+
+            return true;
         }
 
         for (int i = 0; i < VISIBLE_ROWS; i++) {
@@ -734,9 +1236,60 @@ public final class QuestAdminScreen extends Screen {
             }
         }
 
-        if (inside(mx, my, 298, 235, 110, 21)) {
+        if (inside(mx, my, 340, 164, 72, 14)) {
 
             requestRefresh();
+            return true;
+        }
+
+        QuestDefinition quest = selectedQuest();
+
+        for (int i = 0; i < 4; i++) {
+
+            if (!inside(
+                    mx, my,
+                    ACTION_X + ACTION_STEP * i,
+                    ACTION_Y,
+                    ACTION_W, ACTION_H)) {
+
+                continue;
+            }
+
+            if (quest == null
+                    || !mutationsAvailable()) {
+
+                return true;
+            }
+
+            switch (i) {
+
+                case 0 -> openEditor();
+
+                case 1 -> duplicateQuest();
+
+                case 2 -> openConfirmation(
+                    quest.enabled
+                        ? "disable" : "enable",
+                    quest
+                );
+
+                case 3 -> {
+
+                    if (!quest.enabled) {
+
+                        openConfirmation(
+                            "delete", quest
+                        );
+
+                    } else {
+
+                        setError(
+                            "Disable this quest before deleting it."
+                        );
+                    }
+                }
+            }
+
             return true;
         }
 
@@ -750,6 +1303,12 @@ public final class QuestAdminScreen extends Screen {
             double mouseX, double mouseY,
             double horizontalAmount,
             double verticalAmount) {
+
+        if (hasConfirmation()
+                || awaitingResponse) {
+
+            return true;
+        }
 
         double mx = (mouseX - offsetX) / scale;
         double my = (mouseY - offsetY) / scale;
@@ -785,6 +1344,28 @@ public final class QuestAdminScreen extends Screen {
             int keyCode,
             int scanCode,
             int modifiers) {
+
+        if (hasConfirmation()) {
+
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+
+                clearConfirmation();
+
+            } else if (
+                    keyCode == GLFW.GLFW_KEY_ENTER
+                    && mutationsAvailable()) {
+
+                confirmAction();
+            }
+
+            return true;
+        }
+
+        if (awaitingResponse
+                && keyCode != GLFW.GLFW_KEY_ESCAPE) {
+
+            return true;
+        }
 
         switch (keyCode) {
 
