@@ -3,15 +3,27 @@
   "id": "cobbleversequests",
   "version": "${version}",
   "name": "Cobbleverse Quests",
-  "description": "A server-side quest system for Cobblemon 1.8.0 on Fabric 1.21.1.",
-  "authors": ["Cobbleverse Quests Project"],
+  "description": "A quest system with a FireRed-inspired Quest Journal for Cobblemon 1.8.0 on Fabric 1.21.1.",
+  "authors": [
+    "Cobbleverse Quests Project"
+  ],
   "contact": {},
   "license": "MIT",
-  "environment": "server",
+  "environment": "*",
   "entrypoints": {
-    "main": ["com.cobbleverse.quests.CobbleverseQuests"]
+    "main": [
+      "com.cobbleverse.quests.CobbleverseQuests"
+    ],
+    "client": [
+      "com.cobbleverse.quests.client.QuestJournalClient"
+    ]
   },
-  "mixins": ["cobbleversequests.mixins.json"],
+  "mixins": [
+    {
+      "config": "cobbleversequests.mixins.json",
+      "environment": "server"
+    }
+  ],
   "depends": {
     "fabricloader": ">=0.16.10",
     "minecraft": "1.21.1",
