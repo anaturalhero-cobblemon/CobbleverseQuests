@@ -969,11 +969,18 @@ private void openEditor() {
                 16, 185, INK
             );
 
-            drawText(
-                context,
-                trim(quest.description, 380),
-                16, 196, INK
-            );
+drawText(
+    context,
+    trim(
+        quest.description == null
+            ? ""
+            : quest.description
+                .replace('\r', ' ')
+                .replace('\n', ' '),
+        380
+    ),
+    16, 196, INK
+);
 
             drawText(
                 context,
