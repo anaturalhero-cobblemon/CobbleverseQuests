@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.gui.widget.EditBoxWidget;
 import net.minecraft.text.Text;
 
 import org.lwjgl.glfw.GLFW;
@@ -22,7 +23,7 @@ import java.util.Locale;
 public final class QuestEditScreen extends Screen {
 
     private static final int W = 420;
-    private static final int H = 268;
+    private static final int H = 310;
 
     private static final int INK = 0xFF403D45;
     private static final int CREAM = 0xFFFFF8DC;
@@ -35,15 +36,25 @@ public final class QuestEditScreen extends Screen {
     private static final int WHITE = 0xFFFFFDF1;
     private static final int DISABLED = 0xFFD5D8D4;
 
+    private static final int TITLE_LIMIT = 100;
+    private static final int DESCRIPTION_LIMIT = 500;
+    private static final int DESCRIPTION_LINES = 12;
+    private static final int CATEGORY_LIMIT = 64;
+
+    private static final int SAVE_Y = 269;
+
     private static final long REQUEST_TIMEOUT =
         5_000_000_000L;
+
+    private static final long SAVE_COOLDOWN =
+        600_000_000L;
 
     private final QuestAdminScreen parent;
     private final QuestDefinition original;
     private final String revision;
 
     private TextFieldWidget titleField;
-    private TextFieldWidget descriptionField;
+    private EditBoxWidget descriptionField;
     private TextFieldWidget categoryField;
     private TextFieldWidget requiredField;
 
@@ -61,6 +72,7 @@ public final class QuestEditScreen extends Screen {
     private boolean discardConfirmation = false;
 
     private long requestStarted = 0L;
+    private long lastSaveRequest = System.nanoTime();
 
     private String statusMessage =
         "Edit quest settings and save your changes.";
@@ -80,14 +92,36 @@ public final class QuestEditScreen extends Screen {
             QuestAdminNetworking.revision(quest);
 
         draftTitle = safe(quest.title);
-        draftDescription = safe(quest.description);
+
+        draftDescription =
+            normalizeDescription(quest.description);
+
         draftCategory = safe(quest.category);
-        draftRequired = Integer.toString(quest.required);
+
+        draftRequired =
+            Integer.toString(quest.required);
     }
 
     private static String safe(String value) {
 
         return value == null ? "" : value;
+    }
+
+    private static String normalizeDescription(
+            String value) {
+
+        return safe(value)
+            .replace("\r\n", "\n")
+            .replace('\r', '\n');
+    }
+
+    private static long descriptionLines(
+            String value) {
+
+        return 1L + normalizeDescription(value)
+            .chars()
+            .filter(c -> c == '\n')
+            .count();
     }
 
     private boolean quantityEditable() {
@@ -96,6 +130,20 @@ public final class QuestEditScreen extends Screen {
             && !"retrieval".equalsIgnoreCase(
                 original.objective
             );
+    }
+
+    private boolean fieldsEditable() {
+
+        return !saving
+            && !stale
+            && !discardConfirmation;
+    }
+
+    private boolean saveAvailable() {
+
+        return fieldsEditable()
+            && System.nanoTime() - lastSaveRequest
+                >= SAVE_COOLDOWN;
     }
 
     private int screenX(int x) {
@@ -110,7 +158,9 @@ public final class QuestEditScreen extends Screen {
 
     private int screenSize(int size) {
 
-        return Math.max(1, Math.round(size * scale));
+        return Math.max(
+            1, Math.round(size * scale)
+        );
     }
 
     @Override
@@ -125,7 +175,8 @@ public final class QuestEditScreen extends Screen {
             ? 1.0
             : client.getWindow().getScaleFactor();
 
-        double pixelScale = idealScale * pixelRatio;
+        double pixelScale =
+            idealScale * pixelRatio;
 
         scale = pixelScale >= 2.0
             ? (float)(
@@ -149,24 +200,45 @@ public final class QuestEditScreen extends Screen {
         titleField = createField(
             "Quest title",
             16, 88, 388, 20,
-            100, draftTitle
+            TITLE_LIMIT, draftTitle
         );
 
-        descriptionField = createField(
-            "Quest description",
-            16, 124, 388, 20,
-            500, draftDescription
+        // Native Minecraft multiline text editor.
+
+        descriptionField = new EditBoxWidget(
+            textRenderer,
+            screenX(18),
+            screenY(126),
+            screenSize(384),
+            screenSize(60),
+            Text.literal("Enter quest description..."),
+            Text.literal("Quest description")
         );
+
+        descriptionField.setMaxLength(
+            DESCRIPTION_LIMIT
+        );
+
+        descriptionField.setText(
+            draftDescription
+        );
+
+        descriptionField.setChangeListener(
+            value -> draftDescription =
+                normalizeDescription(value)
+        );
+
+        addDrawableChild(descriptionField);
 
         categoryField = createField(
             "Quest category",
-            16, 160, 244, 20,
-            64, draftCategory
+            16, 204, 244, 20,
+            CATEGORY_LIMIT, draftCategory
         );
 
         requiredField = createField(
             "Required quantity",
-            270, 160, 134, 20,
+            270, 204, 134, 20,
             4, draftRequired
         );
 
@@ -176,10 +248,6 @@ public final class QuestEditScreen extends Screen {
 
         titleField.setChangedListener(
             value -> draftTitle = value
-        );
-
-        descriptionField.setChangedListener(
-            value -> draftDescription = value
         );
 
         categoryField.setChangedListener(
@@ -192,7 +260,7 @@ public final class QuestEditScreen extends Screen {
 
         updateFieldAvailability();
 
-        if (!saving && !stale) {
+        if (fieldsEditable()) {
 
             setInitialFocus(titleField);
         }
@@ -207,10 +275,10 @@ public final class QuestEditScreen extends Screen {
         TextFieldWidget field =
             new TextFieldWidget(
                 textRenderer,
-                screenX(x),
-                screenY(y),
-                screenSize(w),
-                screenSize(h),
+                screenX(x + 4),
+                screenY(y + 2),
+                screenSize(w - 8),
+                screenSize(h - 4),
                 Text.literal(label)
             );
 
@@ -228,28 +296,37 @@ public final class QuestEditScreen extends Screen {
 
     private void updateFieldAvailability() {
 
-        boolean editable =
-            !saving
-            && !stale
-            && !discardConfirmation;
+        boolean editable = fieldsEditable();
 
-        if (titleField != null) {
+        if (titleField == null) {
 
-            titleField.setEditable(editable);
-            descriptionField.setEditable(editable);
-            categoryField.setEditable(editable);
+            return;
+        }
 
-            requiredField.setEditable(
-                editable && quantityEditable()
-            );
+        titleField.setEditable(editable);
+        categoryField.setEditable(editable);
+
+        requiredField.setEditable(
+            editable && quantityEditable()
+        );
+
+        descriptionField.active = editable;
+
+        if (!editable) {
+
+            descriptionField.setFocused(false);
         }
     }
 
     private boolean dirty() {
 
-        return !draftTitle.equals(safe(original.title))
+        return !draftTitle.equals(
+                safe(original.title)
+            )
             || !draftDescription.equals(
-                safe(original.description)
+                normalizeDescription(
+                    original.description
+                )
             )
             || !draftCategory.equals(
                 safe(original.category)
@@ -287,10 +364,37 @@ public final class QuestEditScreen extends Screen {
         );
     }
 
+    private boolean validDescription(
+            String value) {
+
+        if (value == null
+                || value.length()
+                    > DESCRIPTION_LIMIT) {
+
+            return false;
+        }
+
+        String normalized =
+            normalizeDescription(value);
+
+        if (descriptionLines(normalized)
+                > DESCRIPTION_LINES) {
+
+            return false;
+        }
+
+        return normalized.chars().noneMatch(
+            c -> c == 0x00A7
+                || (
+                    Character.isISOControl(c)
+                    && c != '\n'
+                )
+        );
+    }
+
     private void saveQuest() {
 
-        if (saving || stale
-                || discardConfirmation) {
+        if (!saveAvailable()) {
 
             return;
         }
@@ -306,22 +410,45 @@ public final class QuestEditScreen extends Screen {
         }
 
         String title = draftTitle.trim();
-        String description = draftDescription.trim();
-        String category = draftCategory.trim();
 
-        if (!validText(title, 100, false)) {
+        String description =
+            normalizeDescription(
+                draftDescription
+            );
+
+        String category =
+            draftCategory.trim();
+
+        if (!validText(
+                title, TITLE_LIMIT, false)) {
 
             setError("Enter a valid quest title.");
             return;
         }
 
-        if (!validText(description, 500, true)) {
+        if (descriptionLines(description)
+                > DESCRIPTION_LINES) {
 
-            setError("Enter a valid description.");
+            setError(
+                "Description cannot exceed 12 lines."
+            );
+
             return;
         }
 
-        if (!validText(category, 64, false)) {
+        if (!validDescription(description)) {
+
+            setError(
+                "Description contains invalid text."
+            );
+
+            return;
+        }
+
+        description = description.strip();
+
+        if (!validText(
+                category, CATEGORY_LIMIT, false)) {
 
             setError("Enter a valid quest category.");
             return;
@@ -374,6 +501,7 @@ public final class QuestEditScreen extends Screen {
 
         saving = true;
         requestStarted = System.nanoTime();
+        lastSaveRequest = requestStarted;
 
         statusMessage = "Saving quest...";
         statusSuccess = true;
@@ -395,7 +523,9 @@ public final class QuestEditScreen extends Screen {
 
         QuestDefinition latest = data.quests()
             .stream()
-            .filter(q -> original.id.equals(q.id))
+            .filter(
+                q -> original.id.equals(q.id)
+            )
             .findFirst()
             .orElse(null);
 
@@ -414,7 +544,9 @@ public final class QuestEditScreen extends Screen {
 
         if (latest == null
                 || !revision.equals(
-                    QuestAdminNetworking.revision(latest)
+                    QuestAdminNetworking.revision(
+                        latest
+                    )
                 )) {
 
             stale = true;
@@ -461,18 +593,18 @@ public final class QuestEditScreen extends Screen {
         }
     }
 
-private void returnToParent() {
+    private void returnToParent() {
 
-    if (client != null) {
+        if (client != null) {
 
-        if (stale) {
+            if (stale) {
 
-            parent.requireRefresh();
+                parent.requireRefresh();
+            }
+
+            client.setScreen(parent);
         }
-
-        client.setScreen(parent);
     }
-}
 
     @Override
     public void close() {
@@ -520,14 +652,12 @@ private void returnToParent() {
 
         context.fill(
             x + 2, y + 2,
-            x + w - 2, y + h - 2,
-            trim
+            x + w - 2, y + h - 2, trim
         );
 
         context.fill(
             x + 4, y + 4,
-            x + w - 4, y + h - 4,
-            fill
+            x + w - 4, y + h - 4, fill
         );
     }
 
@@ -555,6 +685,21 @@ private void returnToParent() {
             x + (
                 w - textRenderer.getWidth(value)
             ) / 2,
+            y,
+            color
+        );
+    }
+
+    private void rightText(
+            DrawContext context,
+            String value,
+            int right, int y,
+            int color) {
+
+        drawText(
+            context,
+            value,
+            right - textRenderer.getWidth(value),
             y,
             color
         );
@@ -636,26 +781,24 @@ private void returnToParent() {
 
         context.fill(
             x + 5, y + 5,
-            x + 11, y + 11,
-            INK
+            x + 11, y + 11, INK
         );
 
         context.fill(
             x + 6, y + 6,
-            x + 10, y + 10,
-            WHITE
+            x + 10, y + 10, WHITE
         );
     }
 
     private void fieldBackground(
             DrawContext context,
             int x, int y, int w, int h,
-            TextFieldWidget field,
+            boolean focused,
             boolean editable) {
 
         context.fill(
             x, y, x + w, y + h,
-            field.isFocused() && editable
+            focused && editable
                 ? 0xFFB68038 : INK
         );
 
@@ -676,6 +819,23 @@ private void returnToParent() {
             case "event" -> 0xFFF5CA62;
             default -> 0xFF83C56C;
         };
+    }
+
+    private int counterColor(
+            long count,
+            long maximum) {
+
+        if (count > maximum) {
+
+            return DARK_RED;
+        }
+
+        if (count >= maximum * 0.9) {
+
+            return 0xFF99651E;
+        }
+
+        return INK;
     }
 
     @Override
@@ -740,24 +900,20 @@ private void returnToParent() {
                 16, 45, INK
             );
 
-            String enabledLabel = original.enabled
-                ? "ENABLED"
-                : "DISABLED";
-
-            drawText(
+            rightText(
                 context,
-                enabledLabel,
-                404 - textRenderer.getWidth(
-                    enabledLabel
-                ),
-                45, INK
+                original.enabled
+                    ? "ENABLED" : "DISABLED",
+                404, 45, INK
             );
 
             panel(
                 context,
-                8, 66, 404, 153,
+                8, 66, 404, 197,
                 INK, BLUE, LIGHT_BLUE
             );
+
+            // Title and character counter.
 
             drawText(
                 context,
@@ -765,56 +921,97 @@ private void returnToParent() {
                 16, 76, INK
             );
 
+            rightText(
+                context,
+                draftTitle.length()
+                    + "/" + TITLE_LIMIT,
+                404, 76,
+                counterColor(
+                    draftTitle.length(),
+                    TITLE_LIMIT
+                )
+            );
+
+            // Description and live counters.
+
             drawText(
                 context,
                 "DESCRIPTION",
                 16, 112, INK
             );
 
+            long lines =
+                descriptionLines(draftDescription);
+
+            String descriptionCounter =
+                draftDescription.length()
+                    + "/" + DESCRIPTION_LIMIT
+                    + " | "
+                    + lines
+                    + "/" + DESCRIPTION_LINES
+                    + " lines";
+
+            int descriptionColor =
+                lines > DESCRIPTION_LINES
+                    ? DARK_RED
+                    : counterColor(
+                        draftDescription.length(),
+                        DESCRIPTION_LIMIT
+                    );
+
+            rightText(
+                context,
+                descriptionCounter,
+                404, 112,
+                descriptionColor
+            );
+
             drawText(
                 context,
                 "CATEGORY",
-                16, 148, INK
+                16, 192, INK
             );
 
             drawText(
                 context,
                 "REQUIRED",
-                270, 148, INK
+                270, 192, INK
             );
 
-            boolean editable =
-                !saving && !stale;
+            boolean editable = fieldsEditable();
 
             fieldBackground(
                 context,
                 16, 88, 388, 20,
-                titleField, editable
+                titleField.isFocused(),
+                editable
             );
 
             fieldBackground(
                 context,
-                16, 124, 388, 20,
-                descriptionField, editable
+                16, 124, 388, 64,
+                descriptionField.isFocused(),
+                editable
             );
 
             fieldBackground(
                 context,
-                16, 160, 244, 20,
-                categoryField, editable
+                16, 204, 244, 20,
+                categoryField.isFocused(),
+                editable
             );
 
             fieldBackground(
                 context,
-                270, 160, 134, 20,
-                requiredField,
+                270, 204, 134, 20,
+                requiredField.isFocused(),
                 editable && quantityEditable()
             );
 
             drawText(
                 context,
                 trim("ID: " + original.id, 388),
-                16, 186, INK
+                16, 230, INK
             );
 
             String objectiveInfo =
@@ -829,13 +1026,13 @@ private void returnToParent() {
             drawText(
                 context,
                 trim(objectiveInfo, 388),
-                16, 199, INK
+                16, 243, INK
             );
 
             drawButton(
                 context,
                 "CANCEL",
-                8, 225, 198, 24,
+                8, SAVE_Y, 198, 24,
                 CREAM,
                 !saving,
                 mx, my
@@ -844,16 +1041,16 @@ private void returnToParent() {
             drawButton(
                 context,
                 saving ? "SAVING..." : "SAVE QUEST",
-                214, 225, 198, 24,
+                214, SAVE_Y, 198, 24,
                 GREEN,
-                !saving && !stale,
+                saveAvailable(),
                 mx, my
             );
 
             drawText(
                 context,
                 trim(statusMessage, 396),
-                12, 252,
+                12, 298,
                 statusSuccess
                     ? 0xFF315D37
                     : 0xFF922E27
@@ -864,8 +1061,8 @@ private void returnToParent() {
             context.getMatrices().pop();
         }
 
-        // Native text fields are rendered in screen
-        // coordinates for correct mouse and cursor input.
+        // Native widgets render using screen
+        // coordinates for correct input handling.
 
         titleField.render(
             context, mouseX, mouseY, delta
@@ -919,36 +1116,36 @@ private void returnToParent() {
 
         panel(
             context,
-            55, 76, 310, 116,
+            55, 97, 310, 116,
             INK, DARK_RED, CREAM
         );
 
         context.fill(
-            59, 80, 361, 101, RED
+            59, 101, 361, 122, RED
         );
 
         centeredText(
             context,
             "DISCARD CHANGES?",
-            59, 87, 302, WHITE
+            59, 108, 302, WHITE
         );
 
         centeredText(
             context,
             "Unsaved changes will be lost.",
-            63, 115, 294, INK
+            63, 136, 294, INK
         );
 
         centeredText(
             context,
             "Return to quest administration?",
-            63, 130, 294, INK
+            63, 151, 294, INK
         );
 
         drawButton(
             context,
             "KEEP EDITING",
-            70, 160, 130, 22,
+            70, 181, 130, 22,
             CREAM, true,
             mx, my
         );
@@ -956,7 +1153,7 @@ private void returnToParent() {
         drawButton(
             context,
             "DISCARD",
-            220, 160, 130, 22,
+            220, 181, 130, 22,
             0xFFF3A29A, true,
             mx, my
         );
@@ -976,14 +1173,15 @@ private void returnToParent() {
 
                 if (inside(
                         mx, my,
-                        70, 160, 130, 22)) {
+                        70, 181, 130, 22)) {
 
                     discardConfirmation = false;
+
                     updateFieldAvailability();
 
                 } else if (inside(
                         mx, my,
-                        220, 160, 130, 22)) {
+                        220, 181, 130, 22)) {
 
                     returnToParent();
                 }
@@ -1001,7 +1199,7 @@ private void returnToParent() {
 
             if (inside(
                     mx, my,
-                    8, 225, 198, 24)) {
+                    8, SAVE_Y, 198, 24)) {
 
                 close();
                 return true;
@@ -1009,15 +1207,41 @@ private void returnToParent() {
 
             if (inside(
                     mx, my,
-                    214, 225, 198, 24)) {
+                    214, SAVE_Y, 198, 24)) {
 
                 saveQuest();
                 return true;
             }
         }
 
+        if (stale) {
+
+            return true;
+        }
+
         return super.mouseClicked(
             mouseX, mouseY, button
+        );
+    }
+
+    @Override
+    public boolean mouseScrolled(
+            double mouseX, double mouseY,
+            double horizontalAmount,
+            double verticalAmount) {
+
+        if (saving
+                || stale
+                || discardConfirmation) {
+
+            return true;
+        }
+
+        return super.mouseScrolled(
+            mouseX,
+            mouseY,
+            horizontalAmount,
+            verticalAmount
         );
     }
 
@@ -1049,6 +1273,11 @@ private void returnToParent() {
             return true;
         }
 
+        if (stale) {
+
+            return true;
+        }
+
         if (keyCode == GLFW.GLFW_KEY_ENTER
                 && (modifiers
                     & GLFW.GLFW_MOD_CONTROL) != 0) {
@@ -1067,9 +1296,7 @@ private void returnToParent() {
             char chr,
             int modifiers) {
 
-        if (saving
-                || stale
-                || discardConfirmation) {
+        if (!fieldsEditable()) {
 
             return true;
         }
