@@ -1,0 +1,1080 @@
+
+package com.cobbleverse.quests.client;
+
+import com.cobbleverse.quests.config.QuestDefinition;
+import com.cobbleverse.quests.network.QuestAdminNetworking;
+import com.cobbleverse.quests.network.QuestAdminNetworking.AdminData;
+import com.cobbleverse.quests.network.QuestAdminNetworking.AdminEditPayload;
+import com.cobbleverse.quests.network.QuestAdminNetworking.AdminEditRequest;
+import com.cobbleverse.quests.network.QuestAdminNetworking.BasicEdit;
+
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.text.Text;
+
+import org.lwjgl.glfw.GLFW;
+
+import java.util.Locale;
+
+public final class QuestEditScreen extends Screen {
+
+    private static final int W = 420;
+    private static final int H = 268;
+
+    private static final int INK = 0xFF403D45;
+    private static final int CREAM = 0xFFFFF8DC;
+    private static final int RED = 0xFFE55A39;
+    private static final int DARK_RED = 0xFFB84532;
+    private static final int GOLD = 0xFFF7DC89;
+    private static final int BLUE = 0xFF527C91;
+    private static final int LIGHT_BLUE = 0xFFA6C8D6;
+    private static final int GREEN = 0xFF70C35C;
+    private static final int WHITE = 0xFFFFFDF1;
+    private static final int DISABLED = 0xFFD5D8D4;
+
+    private static final long REQUEST_TIMEOUT =
+        5_000_000_000L;
+
+    private final QuestAdminScreen parent;
+    private final QuestDefinition original;
+    private final String revision;
+
+    private TextFieldWidget titleField;
+    private TextFieldWidget descriptionField;
+    private TextFieldWidget categoryField;
+    private TextFieldWidget requiredField;
+
+    private String draftTitle;
+    private String draftDescription;
+    private String draftCategory;
+    private String draftRequired;
+
+    private float scale = 1.0f;
+    private float offsetX;
+    private float offsetY;
+
+    private boolean saving = false;
+    private boolean stale = false;
+    private boolean discardConfirmation = false;
+
+    private long requestStarted = 0L;
+
+    private String statusMessage =
+        "Edit quest settings and save your changes.";
+
+    private boolean statusSuccess = true;
+
+    public QuestEditScreen(
+            QuestAdminScreen parent,
+            QuestDefinition quest) {
+
+        super(Text.literal("Edit Quest"));
+
+        this.parent = parent;
+        this.original = quest;
+
+        this.revision =
+            QuestAdminNetworking.revision(quest);
+
+        draftTitle = safe(quest.title);
+        draftDescription = safe(quest.description);
+        draftCategory = safe(quest.category);
+        draftRequired = Integer.toString(quest.required);
+    }
+
+    private static String safe(String value) {
+
+        return value == null ? "" : value;
+    }
+
+    private boolean quantityEditable() {
+
+        return !original.enabled
+            && !"retrieval".equalsIgnoreCase(
+                original.objective
+            );
+    }
+
+    private int screenX(int x) {
+
+        return Math.round(offsetX + x * scale);
+    }
+
+    private int screenY(int y) {
+
+        return Math.round(offsetY + y * scale);
+    }
+
+    private int screenSize(int size) {
+
+        return Math.max(1, Math.round(size * scale));
+    }
+
+    @Override
+    protected void init() {
+
+        float idealScale = Math.min(
+            width * 0.90f / W,
+            height * 0.85f / H
+        );
+
+        double pixelRatio = client == null
+            ? 1.0
+            : client.getWindow().getScaleFactor();
+
+        double pixelScale = idealScale * pixelRatio;
+
+        scale = pixelScale >= 2.0
+            ? (float)(
+                Math.floor(pixelScale) / pixelRatio
+            )
+            : idealScale;
+
+        offsetX = (width - W * scale) / 2.0f;
+        offsetY = (height - H * scale) / 2.0f;
+
+        offsetX = (float)(
+            Math.round(offsetX * pixelRatio)
+                / pixelRatio
+        );
+
+        offsetY = (float)(
+            Math.round(offsetY * pixelRatio)
+                / pixelRatio
+        );
+
+        titleField = createField(
+            "Quest title",
+            16, 88, 388, 20,
+            100, draftTitle
+        );
+
+        descriptionField = createField(
+            "Quest description",
+            16, 124, 388, 20,
+            500, draftDescription
+        );
+
+        categoryField = createField(
+            "Quest category",
+            16, 160, 244, 20,
+            64, draftCategory
+        );
+
+        requiredField = createField(
+            "Required quantity",
+            270, 160, 134, 20,
+            4, draftRequired
+        );
+
+        requiredField.setTextPredicate(
+            value -> value.matches("[0-9]{0,4}")
+        );
+
+        titleField.setChangedListener(
+            value -> draftTitle = value
+        );
+
+        descriptionField.setChangedListener(
+            value -> draftDescription = value
+        );
+
+        categoryField.setChangedListener(
+            value -> draftCategory = value
+        );
+
+        requiredField.setChangedListener(
+            value -> draftRequired = value
+        );
+
+        updateFieldAvailability();
+
+        if (!saving && !stale) {
+
+            setInitialFocus(titleField);
+        }
+    }
+
+    private TextFieldWidget createField(
+            String label,
+            int x, int y, int w, int h,
+            int maximum,
+            String value) {
+
+        TextFieldWidget field =
+            new TextFieldWidget(
+                textRenderer,
+                screenX(x),
+                screenY(y),
+                screenSize(w),
+                screenSize(h),
+                Text.literal(label)
+            );
+
+        field.setMaxLength(maximum);
+        field.setText(value);
+
+        field.setDrawsBackground(false);
+        field.setEditableColor(INK);
+        field.setUneditableColor(0xFF777D79);
+
+        addDrawableChild(field);
+
+        return field;
+    }
+
+    private void updateFieldAvailability() {
+
+        boolean editable =
+            !saving
+            && !stale
+            && !discardConfirmation;
+
+        if (titleField != null) {
+
+            titleField.setEditable(editable);
+            descriptionField.setEditable(editable);
+            categoryField.setEditable(editable);
+
+            requiredField.setEditable(
+                editable && quantityEditable()
+            );
+        }
+    }
+
+    private boolean dirty() {
+
+        return !draftTitle.equals(safe(original.title))
+            || !draftDescription.equals(
+                safe(original.description)
+            )
+            || !draftCategory.equals(
+                safe(original.category)
+            )
+            || !draftRequired.equals(
+                Integer.toString(original.required)
+            );
+    }
+
+    private void setError(String message) {
+
+        statusMessage = message;
+        statusSuccess = false;
+    }
+
+    private boolean validText(
+            String value,
+            int maximum,
+            boolean allowEmpty) {
+
+        if (value == null
+                || value.length() > maximum) {
+
+            return false;
+        }
+
+        if (!allowEmpty && value.isBlank()) {
+
+            return false;
+        }
+
+        return value.chars().noneMatch(
+            c -> Character.isISOControl(c)
+                || c == 0x00A7
+        );
+    }
+
+    private void saveQuest() {
+
+        if (saving || stale
+                || discardConfirmation) {
+
+            return;
+        }
+
+        if (!ClientPlayNetworking.canSend(
+                AdminEditPayload.ID)) {
+
+            setError(
+                "Admin networking is unavailable."
+            );
+
+            return;
+        }
+
+        String title = draftTitle.trim();
+        String description = draftDescription.trim();
+        String category = draftCategory.trim();
+
+        if (!validText(title, 100, false)) {
+
+            setError("Enter a valid quest title.");
+            return;
+        }
+
+        if (!validText(description, 500, true)) {
+
+            setError("Enter a valid description.");
+            return;
+        }
+
+        if (!validText(category, 64, false)) {
+
+            setError("Enter a valid quest category.");
+            return;
+        }
+
+        int required = original.required;
+
+        if (quantityEditable()) {
+
+            try {
+
+                required = Integer.parseInt(
+                    draftRequired
+                );
+
+            } catch (NumberFormatException exception) {
+
+                setError(
+                    "Required quantity must be a number."
+                );
+
+                return;
+            }
+        }
+
+        if (required < 1 || required > 9999) {
+
+            setError(
+                "Required quantity must be 1-9999."
+            );
+
+            return;
+        }
+
+        BasicEdit edit = new BasicEdit(
+            title,
+            description,
+            category,
+            required
+        );
+
+        AdminEditRequest request =
+            new AdminEditRequest(
+                "save_basic",
+                original.id,
+                original.period,
+                revision,
+                edit
+            );
+
+        saving = true;
+        requestStarted = System.nanoTime();
+
+        statusMessage = "Saving quest...";
+        statusSuccess = true;
+
+        updateFieldAvailability();
+
+        ClientPlayNetworking.send(
+            QuestAdminNetworking.editPayload(request)
+        );
+    }
+
+    public void applyAdminData(AdminData data) {
+
+        boolean wasSaving = saving;
+
+        saving = false;
+
+        parent.applyAdminData(data);
+
+        QuestDefinition latest = data.quests()
+            .stream()
+            .filter(q -> original.id.equals(q.id))
+            .findFirst()
+            .orElse(null);
+
+        if (wasSaving
+                && data.success()
+                && original.id.equals(
+                    data.selectedQuestId()
+                )
+                && "Quest settings saved.".equals(
+                    data.message()
+                )) {
+
+            returnToParent();
+            return;
+        }
+
+        if (latest == null
+                || !revision.equals(
+                    QuestAdminNetworking.revision(latest)
+                )) {
+
+            stale = true;
+
+            setError(
+                "Quest changed. Cancel and reopen the editor."
+            );
+
+        } else if (data.message() != null
+                && !data.message().isBlank()) {
+
+            statusMessage = data.message();
+            statusSuccess = data.success();
+
+        } else if (wasSaving) {
+
+            stale = true;
+
+            setError(
+                "Unexpected response. Reopen the editor."
+            );
+        }
+
+        updateFieldAvailability();
+    }
+
+    @Override
+    public void tick() {
+
+        super.tick();
+
+        if (saving
+                && System.nanoTime() - requestStarted
+                    >= REQUEST_TIMEOUT) {
+
+            saving = false;
+            stale = true;
+
+            setError(
+                "Save result unknown. Cancel and refresh."
+            );
+
+            updateFieldAvailability();
+        }
+    }
+
+    private void returnToParent() {
+
+        if (client != null) {
+
+            client.setScreen(parent);
+        }
+    }
+
+    @Override
+    public void close() {
+
+        if (saving) {
+
+            return;
+        }
+
+        if (discardConfirmation) {
+
+            discardConfirmation = false;
+            updateFieldAvailability();
+
+            return;
+        }
+
+        if (dirty()) {
+
+            discardConfirmation = true;
+            updateFieldAvailability();
+
+        } else {
+
+            returnToParent();
+        }
+    }
+
+    private boolean inside(
+            double mx, double my,
+            int x, int y, int w, int h) {
+
+        return mx >= x && mx < x + w
+            && my >= y && my < y + h;
+    }
+
+    private void panel(
+            DrawContext context,
+            int x, int y, int w, int h,
+            int border, int trim, int fill) {
+
+        context.fill(
+            x, y, x + w, y + h, border
+        );
+
+        context.fill(
+            x + 2, y + 2,
+            x + w - 2, y + h - 2,
+            trim
+        );
+
+        context.fill(
+            x + 4, y + 4,
+            x + w - 4, y + h - 4,
+            fill
+        );
+    }
+
+    private void drawText(
+            DrawContext context,
+            String value,
+            int x, int y, int color) {
+
+        context.drawText(
+            textRenderer,
+            safe(value),
+            x, y, color, false
+        );
+    }
+
+    private void centeredText(
+            DrawContext context,
+            String value,
+            int x, int y, int w,
+            int color) {
+
+        drawText(
+            context,
+            value,
+            x + (
+                w - textRenderer.getWidth(value)
+            ) / 2,
+            y,
+            color
+        );
+    }
+
+    private String trim(
+            String value,
+            int maximum) {
+
+        return textRenderer.trimToWidth(
+            safe(value),
+            maximum
+        );
+    }
+
+    private void drawButton(
+            DrawContext context,
+            String label,
+            int x, int y, int w, int h,
+            int fill,
+            boolean enabled,
+            double mx, double my) {
+
+        boolean hovered = enabled
+            && inside(mx, my, x, y, w, h);
+
+        panel(
+            context,
+            x, y, w, h,
+            INK,
+            enabled ? BLUE : 0xFF969B98,
+            !enabled
+                ? DISABLED
+                : hovered ? GOLD : fill
+        );
+
+        centeredText(
+            context,
+            label,
+            x,
+            y + (h - 8) / 2,
+            w,
+            enabled ? INK : 0xFF777D79
+        );
+    }
+
+    private void drawPokeball(
+            DrawContext context,
+            int x, int y) {
+
+        int[] inset = {
+            5, 3, 2, 1, 1, 0, 0, 0,
+            0, 0, 0, 1, 1, 2, 3, 5
+        };
+
+        for (int row = 0; row < 16; row++) {
+
+            int left = inset[row];
+
+            context.fill(
+                x + left, y + row,
+                x + 16 - left, y + row + 1,
+                INK
+            );
+
+            if (row > 0 && row < 15) {
+
+                int color = row < 7
+                    ? RED
+                    : row > 8 ? WHITE : INK;
+
+                context.fill(
+                    x + left + 1, y + row,
+                    x + 15 - left, y + row + 1,
+                    color
+                );
+            }
+        }
+
+        context.fill(
+            x + 5, y + 5,
+            x + 11, y + 11,
+            INK
+        );
+
+        context.fill(
+            x + 6, y + 6,
+            x + 10, y + 10,
+            WHITE
+        );
+    }
+
+    private void fieldBackground(
+            DrawContext context,
+            int x, int y, int w, int h,
+            TextFieldWidget field,
+            boolean editable) {
+
+        context.fill(
+            x, y, x + w, y + h,
+            field.isFocused() && editable
+                ? 0xFFB68038 : INK
+        );
+
+        context.fill(
+            x + 2, y + 2,
+            x + w - 2, y + h - 2,
+            editable ? CREAM : DISABLED
+        );
+    }
+
+    private int periodColor() {
+
+        return switch (
+                safe(original.period)
+                    .toLowerCase(Locale.ROOT)) {
+
+            case "weekly" -> 0xFF91C9E6;
+            case "event" -> 0xFFF5CA62;
+            default -> 0xFF83C56C;
+        };
+    }
+
+    @Override
+    public void render(
+            DrawContext context,
+            int mouseX, int mouseY,
+            float delta) {
+
+        double mx = (mouseX - offsetX) / scale;
+        double my = (mouseY - offsetY) / scale;
+
+        context.getMatrices().push();
+
+        try {
+
+            context.getMatrices().translate(
+                offsetX, offsetY, 0
+            );
+
+            context.getMatrices().scale(
+                scale, scale, 1.0f
+            );
+
+            panel(
+                context, 0, 0, W, H,
+                INK, DARK_RED, CREAM
+            );
+
+            context.fill(
+                4, 4, W - 4, 31, RED
+            );
+
+            for (int y = 4; y < 31; y += 7) {
+
+                context.fill(
+                    4, y, W - 4,
+                    Math.min(y + 2, 31),
+                    0xFFF16E45
+                );
+            }
+
+            drawPokeball(context, 11, 9);
+
+            drawText(
+                context,
+                "EDIT QUEST",
+                34, 13, WHITE
+            );
+
+            panel(
+                context,
+                8, 36, 404, 25,
+                INK, periodColor(),
+                periodColor()
+            );
+
+            drawText(
+                context,
+                safe(original.period)
+                    .toUpperCase(Locale.ROOT)
+                    + " QUEST",
+                16, 45, INK
+            );
+
+            String enabledLabel = original.enabled
+                ? "ENABLED"
+                : "DISABLED";
+
+            drawText(
+                context,
+                enabledLabel,
+                404 - textRenderer.getWidth(
+                    enabledLabel
+                ),
+                45, INK
+            );
+
+            panel(
+                context,
+                8, 66, 404, 153,
+                INK, BLUE, LIGHT_BLUE
+            );
+
+            drawText(
+                context,
+                "QUEST TITLE",
+                16, 76, INK
+            );
+
+            drawText(
+                context,
+                "DESCRIPTION",
+                16, 112, INK
+            );
+
+            drawText(
+                context,
+                "CATEGORY",
+                16, 148, INK
+            );
+
+            drawText(
+                context,
+                "REQUIRED",
+                270, 148, INK
+            );
+
+            boolean editable =
+                !saving && !stale;
+
+            fieldBackground(
+                context,
+                16, 88, 388, 20,
+                titleField, editable
+            );
+
+            fieldBackground(
+                context,
+                16, 124, 388, 20,
+                descriptionField, editable
+            );
+
+            fieldBackground(
+                context,
+                16, 160, 244, 20,
+                categoryField, editable
+            );
+
+            fieldBackground(
+                context,
+                270, 160, 134, 20,
+                requiredField,
+                editable && quantityEditable()
+            );
+
+            drawText(
+                context,
+                trim("ID: " + original.id, 388),
+                16, 186, INK
+            );
+
+            String objectiveInfo =
+                "Objective: " + original.objective;
+
+            if (!quantityEditable()) {
+
+                objectiveInfo +=
+                    " | Quantity locked";
+            }
+
+            drawText(
+                context,
+                trim(objectiveInfo, 388),
+                16, 199, INK
+            );
+
+            drawButton(
+                context,
+                "CANCEL",
+                8, 225, 198, 24,
+                CREAM,
+                !saving,
+                mx, my
+            );
+
+            drawButton(
+                context,
+                saving ? "SAVING..." : "SAVE QUEST",
+                214, 225, 198, 24,
+                GREEN,
+                !saving && !stale,
+                mx, my
+            );
+
+            drawText(
+                context,
+                trim(statusMessage, 396),
+                12, 252,
+                statusSuccess
+                    ? 0xFF315D37
+                    : 0xFF922E27
+            );
+
+        } finally {
+
+            context.getMatrices().pop();
+        }
+
+        // Native text fields are rendered in screen
+        // coordinates for correct mouse and cursor input.
+
+        titleField.render(
+            context, mouseX, mouseY, delta
+        );
+
+        descriptionField.render(
+            context, mouseX, mouseY, delta
+        );
+
+        categoryField.render(
+            context, mouseX, mouseY, delta
+        );
+
+        requiredField.render(
+            context, mouseX, mouseY, delta
+        );
+
+        if (discardConfirmation) {
+
+            context.getMatrices().push();
+
+            try {
+
+                context.getMatrices().translate(
+                    offsetX, offsetY, 300
+                );
+
+                context.getMatrices().scale(
+                    scale, scale, 1.0f
+                );
+
+                drawDiscardConfirmation(
+                    context, mx, my
+                );
+
+            } finally {
+
+                context.getMatrices().pop();
+            }
+        }
+    }
+
+    private void drawDiscardConfirmation(
+            DrawContext context,
+            double mx, double my) {
+
+        context.fill(
+            4, 4, W - 4, H - 4,
+            0x88000000
+        );
+
+        panel(
+            context,
+            55, 76, 310, 116,
+            INK, DARK_RED, CREAM
+        );
+
+        context.fill(
+            59, 80, 361, 101, RED
+        );
+
+        centeredText(
+            context,
+            "DISCARD CHANGES?",
+            59, 87, 302, WHITE
+        );
+
+        centeredText(
+            context,
+            "Unsaved changes will be lost.",
+            63, 115, 294, INK
+        );
+
+        centeredText(
+            context,
+            "Return to quest administration?",
+            63, 130, 294, INK
+        );
+
+        drawButton(
+            context,
+            "KEEP EDITING",
+            70, 160, 130, 22,
+            CREAM, true,
+            mx, my
+        );
+
+        drawButton(
+            context,
+            "DISCARD",
+            220, 160, 130, 22,
+            0xFFF3A29A, true,
+            mx, my
+        );
+    }
+
+    @Override
+    public boolean mouseClicked(
+            double mouseX, double mouseY,
+            int button) {
+
+        double mx = (mouseX - offsetX) / scale;
+        double my = (mouseY - offsetY) / scale;
+
+        if (discardConfirmation) {
+
+            if (button == 0) {
+
+                if (inside(
+                        mx, my,
+                        70, 160, 130, 22)) {
+
+                    discardConfirmation = false;
+                    updateFieldAvailability();
+
+                } else if (inside(
+                        mx, my,
+                        220, 160, 130, 22)) {
+
+                    returnToParent();
+                }
+            }
+
+            return true;
+        }
+
+        if (saving) {
+
+            return true;
+        }
+
+        if (button == 0) {
+
+            if (inside(
+                    mx, my,
+                    8, 225, 198, 24)) {
+
+                close();
+                return true;
+            }
+
+            if (inside(
+                    mx, my,
+                    214, 225, 198, 24)) {
+
+                saveQuest();
+                return true;
+            }
+        }
+
+        return super.mouseClicked(
+            mouseX, mouseY, button
+        );
+    }
+
+    @Override
+    public boolean keyPressed(
+            int keyCode,
+            int scanCode,
+            int modifiers) {
+
+        if (discardConfirmation) {
+
+            if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+
+                discardConfirmation = false;
+                updateFieldAvailability();
+            }
+
+            return true;
+        }
+
+        if (saving) {
+
+            return true;
+        }
+
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+
+            close();
+            return true;
+        }
+
+        if (keyCode == GLFW.GLFW_KEY_ENTER
+                && (modifiers
+                    & GLFW.GLFW_MOD_CONTROL) != 0) {
+
+            saveQuest();
+            return true;
+        }
+
+        return super.keyPressed(
+            keyCode, scanCode, modifiers
+        );
+    }
+
+    @Override
+    public boolean charTyped(
+            char chr,
+            int modifiers) {
+
+        if (saving
+                || stale
+                || discardConfirmation) {
+
+            return true;
+        }
+
+        return super.charTyped(chr, modifiers);
+    }
+
+    @Override
+    public boolean shouldPause() {
+
+        return false;
+    }
+}
