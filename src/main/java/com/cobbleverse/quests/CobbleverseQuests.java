@@ -7,6 +7,7 @@ import com.cobbleverse.quests.data.ProgressStore;
 import com.cobbleverse.quests.data.QuestRotationStore;
 import com.cobbleverse.quests.gui.QuestMenus;
 import com.cobbleverse.quests.network.QuestJournalNetworking;
+import com.cobbleverse.quests.network.QuestAdminNetworking;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -33,8 +34,11 @@ public final class CobbleverseQuests implements ModInitializer {
 @Override
 public void onInitialize() {
 
-    QuestJournalNetworking.registerPayloads();
-    QuestJournalNetworking.registerServerReceivers();
+QuestJournalNetworking.registerPayloads();
+QuestJournalNetworking.registerServerReceivers();
+
+QuestAdminNetworking.registerPayloads();
+QuestAdminNetworking.registerServerReceivers();
 
     ServerLifecycleEvents.SERVER_STARTING.register(server -> {
         QuestConfig.load();
