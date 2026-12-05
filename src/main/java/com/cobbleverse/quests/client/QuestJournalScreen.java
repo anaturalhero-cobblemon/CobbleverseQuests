@@ -2,17 +2,22 @@
 package com.cobbleverse.quests.client;
 
 import com.cobbleverse.quests.network.QuestJournalNetworking.QuestEntry;
+import com.cobbleverse.quests.network.QuestJournalNetworking.RewardEntry;
 
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 
 import java.util.List;
+import java.util.Locale;
 
 public final class QuestJournalScreen extends Screen {
 
     private static final int W = 420;
-    private static final int H = 238;
+    private static final int H = 268;
 
     private static final int INK = 0xFF403D45;
     private static final int CREAM = 0xFFFFF8DC;
@@ -49,10 +54,10 @@ public final class QuestJournalScreen extends Screen {
         0xFFFFE6A1
     };
 
-    private static final int LIST_TOP = 67;
+    private static final int LIST_TOP = 74;
     private static final int ROW_HEIGHT = 18;
     private static final int VISIBLE_ROWS = 5;
-    private static final int DETAILS_TOP = 163;
+    private static final int DETAILS_TOP = 178;
 
     private static final int ESC_X = 380;
     private static final int ESC_Y = 8;
@@ -60,15 +65,21 @@ public final class QuestJournalScreen extends Screen {
     private static final int ESC_H = 19;
 
     private static final int ACTION_X = 298;
-    private static final int ACTION_Y = 207;
+    private static final int ACTION_Y = 235;
     private static final int ACTION_W = 110;
     private static final int ACTION_H = 21;
+
+    private static final int REWARD_X = 72;
+    private static final int REWARD_Y = 214;
+    private static final int REWARD_WIDTH = 64;
+    private static final int REWARDS_PER_PAGE = 4;
 
     private List<QuestEntry> quests;
 
     private int tab = 0;
     private int selected = 0;
     private int scroll = 0;
+    private int rewardPage = 0;
 
     private float scale = 1.0f;
     private float offsetX;
@@ -80,22 +91,62 @@ public final class QuestJournalScreen extends Screen {
     }
 
     public void updateQuests(List<QuestEntry> entries) {
+
+        QuestEntry previous = selectedQuest();
+
         quests = List.copyOf(entries);
 
-        int count = visibleQuests().size();
+        List<QuestEntry> visible = visibleQuests();
 
-        selected = Math.max(
-            0, Math.min(selected, count - 1)
-        );
+        boolean preserved = false;
+
+        if (previous != null) {
+
+            for (int i = 0; i < visible.size(); i++) {
+
+                QuestEntry current = visible.get(i);
+
+                if (current.id().equals(previous.id())
+                        && current.rotationToken().equals(
+                            previous.rotationToken())) {
+
+                    selected = i;
+                    preserved = true;
+                    break;
+                }
+            }
+        }
+
+        if (!preserved) {
+
+            selected = Math.max(
+                0,
+                Math.min(selected, visible.size() - 1)
+            );
+
+            rewardPage = 0;
+        }
 
         scroll = Math.max(
-            0, Math.min(scroll, count - VISIBLE_ROWS)
+            0,
+            Math.min(
+                scroll,
+                visible.size() - VISIBLE_ROWS
+            )
         );
 
         ensureSelectionVisible();
+
+        QuestEntry current = selectedQuest();
+
+        rewardPage = Math.min(
+            rewardPage,
+            Math.max(0, rewardPages(current) - 1)
+        );
     }
 
     private List<QuestEntry> visibleQuests() {
+
         return quests.stream()
             .filter(q ->
                 TABS[tab].equalsIgnoreCase(q.period()))
@@ -103,10 +154,12 @@ public final class QuestJournalScreen extends Screen {
     }
 
     private QuestEntry selectedQuest() {
+
         List<QuestEntry> entries = visibleQuests();
 
         if (entries.isEmpty()
                 || selected >= entries.size()) {
+
             return null;
         }
 
@@ -128,10 +181,13 @@ public final class QuestJournalScreen extends Screen {
         double pixelScale = idealScale * pixelRatio;
 
         if (pixelScale >= 2.0) {
+
             scale = (float)(
                 Math.floor(pixelScale) / pixelRatio
             );
+
         } else {
+
             scale = idealScale;
         }
 
@@ -139,11 +195,13 @@ public final class QuestJournalScreen extends Screen {
         offsetY = (height - H * scale) / 2.0f;
 
         offsetX = (float)(
-            Math.round(offsetX * pixelRatio) / pixelRatio
+            Math.round(offsetX * pixelRatio)
+                / pixelRatio
         );
 
         offsetY = (float)(
-            Math.round(offsetY * pixelRatio) / pixelRatio
+            Math.round(offsetY * pixelRatio)
+                / pixelRatio
         );
     }
 
@@ -206,7 +264,8 @@ public final class QuestJournalScreen extends Screen {
             int right, int y, int color) {
 
         drawText(
-            context, value,
+            context,
+            value,
             right - textRenderer.getWidth(value),
             y, color
         );
@@ -216,7 +275,6 @@ public final class QuestJournalScreen extends Screen {
             DrawContext context,
             int x, int y) {
 
-        // Original pixel-art Pokeball icon.
         int[] inset = {
             5, 3, 2, 1, 1, 0, 0, 0,
             0, 0, 0, 1, 1, 2, 3, 5
@@ -285,8 +343,8 @@ public final class QuestJournalScreen extends Screen {
 
         String objective = quest.objective() == null
             ? ""
-            : quest.objective().toString()
-                .toLowerCase(java.util.Locale.ROOT);
+            : quest.objective()
+                .toLowerCase(Locale.ROOT);
 
         if (quest.retrieval()) {
             return 0xFFB99AD9;
@@ -294,22 +352,50 @@ public final class QuestJournalScreen extends Screen {
 
         if (objective.contains("catch")
                 || objective.contains("capture")) {
+
             return 0xFF83C56C;
         }
 
         if (objective.contains("battle")
                 || objective.contains("defeat")
                 || objective.contains("kill")) {
+
             return 0xFFE87949;
         }
 
         if (objective.contains("walk")
                 || objective.contains("travel")
                 || objective.contains("distance")) {
+
             return 0xFF7DA7C2;
         }
 
         return 0xFFE7BD46;
+    }
+
+    private int countdownColor(long expiration) {
+
+        long remaining =
+            QuestJournalClient.remainingTime(
+                expiration
+            );
+
+        if (remaining < 600_000L) {
+            return 0xFFB52D2D;
+        }
+
+        if (remaining < 3_600_000L) {
+            return 0xFF9A6500;
+        }
+
+        return 0xFF407B42;
+    }
+
+    private boolean expired(QuestEntry quest) {
+
+        return QuestJournalClient.remainingTime(
+            quest.expiresAt()
+        ) <= 0L;
     }
 
     private void drawProgress(
@@ -326,15 +412,15 @@ public final class QuestJournalScreen extends Screen {
             )
         );
 
+        if (quest.complete() || quest.claimed()) {
+            progress = 1.0f;
+        }
+
         int color = progress >= 0.5f
             ? GREEN
             : progress >= 0.2f
                 ? YELLOW
                 : LOW_RED;
-
-        if (quest.complete() || quest.claimed()) {
-            color = GREEN;
-        }
 
         context.fill(
             x, y, x + w, y + 9, INK
@@ -364,6 +450,309 @@ public final class QuestJournalScreen extends Screen {
         }
     }
 
+    private void drawCountdown(
+            DrawContext context) {
+
+        long expiration;
+
+        String prefix;
+
+        if (tab == 0) {
+
+            expiration =
+                QuestJournalClient.getDailyReset();
+
+            prefix = "RESET: ";
+
+        } else if (tab == 1) {
+
+            expiration =
+                QuestJournalClient.getWeeklyReset();
+
+            prefix = "RESET: ";
+
+        } else {
+
+            QuestEntry quest = selectedQuest();
+
+            if (quest == null) {
+
+                rightText(
+                    context,
+                    "No active events",
+                    W - 12, 61, INK
+                );
+
+                return;
+            }
+
+            expiration = quest.expiresAt();
+            prefix = "ENDS: ";
+        }
+
+        String countdown =
+            prefix
+            + QuestJournalClient.formatRemaining(
+                expiration
+            );
+
+        rightText(
+            context,
+            countdown,
+            W - 12, 61,
+            countdownColor(expiration)
+        );
+    }
+
+    private List<RewardEntry> rewards(
+            QuestEntry quest) {
+
+        if (quest == null || quest.rewards() == null) {
+            return List.of();
+        }
+
+        return quest.rewards();
+    }
+
+    private int rewardPages(QuestEntry quest) {
+
+        return Math.max(
+            1,
+            (rewards(quest).size()
+                + REWARDS_PER_PAGE - 1)
+                / REWARDS_PER_PAGE
+        );
+    }
+
+    private ItemStack rewardStack(
+            RewardEntry reward) {
+
+        Identifier id =
+            Identifier.tryParse(reward.itemId());
+
+        if (id == null
+                || !Registries.ITEM.containsId(id)) {
+
+            return ItemStack.EMPTY;
+        }
+
+        return new ItemStack(
+            Registries.ITEM.get(id)
+        );
+    }
+
+    private void drawRewards(
+            DrawContext context,
+            QuestEntry quest,
+            double mx, double my) {
+
+        drawText(
+            context,
+            "Rewards:",
+            16, REWARD_Y + 7, INK
+        );
+
+        List<RewardEntry> items = rewards(quest);
+
+        if (items.isEmpty()) {
+
+            drawText(
+                context,
+                quest.additionalRewards()
+                    ? "Additional rewards"
+                    : "None",
+                REWARD_X,
+                REWARD_Y + 7,
+                BLUE
+            );
+
+            return;
+        }
+
+        for (int i = 0;
+                i < REWARDS_PER_PAGE;
+                i++) {
+
+            int index =
+                rewardPage * REWARDS_PER_PAGE + i;
+
+            if (index >= items.size()) {
+                break;
+            }
+
+            RewardEntry reward = items.get(index);
+
+            int x = REWARD_X + i * REWARD_WIDTH;
+
+            ItemStack stack = rewardStack(reward);
+
+            boolean hovered = inside(
+                mx, my,
+                x, REWARD_Y,
+                REWARD_WIDTH - 3, 20
+            );
+
+            context.fill(
+                x, REWARD_Y,
+                x + 20, REWARD_Y + 20,
+                BLUE
+            );
+
+            context.fill(
+                x + 1, REWARD_Y + 1,
+                x + 19, REWARD_Y + 19,
+                hovered ? GOLD : 0xFFF1E7C9
+            );
+
+            if (!stack.isEmpty()) {
+
+                context.drawItem(
+                    stack,
+                    x + 2,
+                    REWARD_Y + 2
+                );
+
+            } else {
+
+                centeredText(
+                    context,
+                    "?",
+                    x, REWARD_Y + 6,
+                    20, INK
+                );
+            }
+
+            drawText(
+                context,
+                textRenderer.trimToWidth(
+                    "x" + reward.amount(), 40
+                ),
+                x + 23,
+                REWARD_Y + 7,
+                INK
+            );
+        }
+
+        if (rewardPages(quest) > 1) {
+
+            boolean hovered = inside(
+                mx, my,
+                332, REWARD_Y,
+                76, 20
+            );
+
+            panel(
+                context,
+                332, REWARD_Y,
+                76, 20,
+                BLUE, LIGHT_BLUE,
+                hovered ? GOLD : CREAM
+            );
+
+            centeredText(
+                context,
+                (rewardPage + 1)
+                    + "/" + rewardPages(quest)
+                    + " >",
+                332,
+                REWARD_Y + 6,
+                76,
+                INK
+            );
+        }
+    }
+
+    private void drawRewardTooltip(
+            DrawContext context,
+            QuestEntry quest,
+            double mx, double my) {
+
+        if (quest == null) {
+            return;
+        }
+
+        List<RewardEntry> items = rewards(quest);
+
+        for (int i = 0;
+                i < REWARDS_PER_PAGE;
+                i++) {
+
+            int index =
+                rewardPage * REWARDS_PER_PAGE + i;
+
+            if (index >= items.size()) {
+                break;
+            }
+
+            int x = REWARD_X + i * REWARD_WIDTH;
+
+            if (!inside(
+                    mx, my,
+                    x, REWARD_Y,
+                    REWARD_WIDTH - 3, 20)) {
+
+                continue;
+            }
+
+            RewardEntry reward = items.get(index);
+
+            ItemStack stack = rewardStack(reward);
+
+            String name = stack.isEmpty()
+                ? reward.itemId()
+                : stack.getName().getString();
+
+            String label =
+                name + " x" + reward.amount();
+
+            label = textRenderer.trimToWidth(
+                label, W - 28
+            );
+
+            int tooltipWidth =
+                textRenderer.getWidth(label) + 10;
+
+            int tx = Math.max(
+                8,
+                Math.min(
+                    (int) mx + 6,
+                    W - tooltipWidth - 8
+                )
+            );
+
+            int ty = REWARD_Y - 17;
+
+            context.getMatrices().push();
+
+            try {
+
+                context.getMatrices().translate(
+                    0, 0, 400
+                );
+
+                context.fill(
+                    tx, ty,
+                    tx + tooltipWidth, ty + 15,
+                    INK
+                );
+
+                drawText(
+                    context,
+                    label,
+                    tx + 5,
+                    ty + 4,
+                    WHITE
+                );
+
+            } finally {
+
+                context.getMatrices().pop();
+            }
+
+            return;
+        }
+    }
+
     @Override
     public void render(
             DrawContext context,
@@ -372,7 +761,6 @@ public final class QuestJournalScreen extends Screen {
         double mx = (mouseX - offsetX) / scale;
         double my = (mouseY - offsetY) / scale;
 
-        // Only draw the journal, not a fullscreen background.
         context.getMatrices().push();
 
         try {
@@ -390,7 +778,6 @@ public final class QuestJournalScreen extends Screen {
                 INK, DARK_RED, CREAM
             );
 
-            // Orange-red striped header.
             context.fill(
                 4, 4, W - 4, 31, RED
             );
@@ -407,13 +794,14 @@ public final class QuestJournalScreen extends Screen {
             drawPokeball(context, 11, 9);
 
             drawText(
-                context, "QUEST JOURNAL",
+                context,
+                "QUEST JOURNAL",
                 34, 13, WHITE
             );
 
-            // Clickable ESC button.
             boolean escHovered = inside(
-                mx, my, ESC_X, ESC_Y, ESC_W, ESC_H
+                mx, my,
+                ESC_X, ESC_Y, ESC_W, ESC_H
             );
 
             panel(
@@ -424,11 +812,11 @@ public final class QuestJournalScreen extends Screen {
             );
 
             centeredText(
-                context, "ESC",
+                context,
+                "ESC",
                 ESC_X, ESC_Y + 6, ESC_W, INK
             );
 
-            // Colorful category tabs.
             int tabWidth = (W - 16) / 3;
 
             for (int i = 0; i < 3; i++) {
@@ -453,7 +841,8 @@ public final class QuestJournalScreen extends Screen {
                 );
 
                 centeredText(
-                    context, TABS[i],
+                    context,
+                    TABS[i],
                     x, 42, tabWidth - 2, INK
                 );
 
@@ -467,27 +856,20 @@ public final class QuestJournalScreen extends Screen {
                 }
             }
 
-            // Category label and quest count.
             drawText(
                 context,
-                TABS[tab].toUpperCase(
-                    java.util.Locale.ROOT
-                ) + " QUESTS",
-                12, 59, TAB_BORDERS[tab]
+                TABS[tab].toUpperCase(Locale.ROOT)
+                    + " QUESTS",
+                12, 61, TAB_BORDERS[tab]
             );
+
+            drawCountdown(context);
 
             List<QuestEntry> entries = visibleQuests();
 
             long completed = entries.stream()
                 .filter(QuestEntry::complete)
                 .count();
-
-            rightText(
-                context,
-                completed + "/" + entries.size()
-                    + " Complete",
-                W - 12, 59, INK
-            );
 
             if (entries.isEmpty()) {
 
@@ -499,7 +881,6 @@ public final class QuestJournalScreen extends Screen {
                 );
             }
 
-            // Quest rows.
             for (int i = 0; i < VISIBLE_ROWS; i++) {
 
                 int index = scroll + i;
@@ -535,7 +916,6 @@ public final class QuestJournalScreen extends Screen {
                     drawCursor(context, 12, y + 4);
                 }
 
-                // Colored objective marker.
                 context.fill(
                     24, y + 4,
                     34, y + 14, INK
@@ -547,12 +927,11 @@ public final class QuestJournalScreen extends Screen {
                     objectiveColor(quest)
                 );
 
-                String title = textRenderer.trimToWidth(
-                    quest.title(), 237
-                );
-
                 drawText(
-                    context, title,
+                    context,
+                    textRenderer.trimToWidth(
+                        quest.title(), 237
+                    ),
                     40, y + 5, INK
                 );
 
@@ -563,23 +942,28 @@ public final class QuestJournalScreen extends Screen {
 
                 String progress = quest.claimed()
                     ? "CLAIMED"
-                    : quest.progress()
-                        + "/" + quest.required();
+                    : expired(quest)
+                        ? "EXPIRED"
+                        : quest.progress()
+                            + "/" + quest.required();
 
                 rightText(
                     context,
-                    textRenderer.trimToWidth(progress, 64),
+                    textRenderer.trimToWidth(
+                        progress, 64
+                    ),
                     W - 12, y + 5,
-                    quest.complete()
-                        ? 0xFF407B42
-                        : INK
+                    expired(quest)
+                        ? 0xFFB52D2D
+                        : quest.complete()
+                            ? 0xFF407B42
+                            : INK
                 );
             }
 
-            // Scroll position for larger quest lists.
             if (entries.size() > VISIBLE_ROWS) {
 
-                rightText(
+                drawText(
                     context,
                     (scroll + 1) + "-"
                         + Math.min(
@@ -587,15 +971,22 @@ public final class QuestJournalScreen extends Screen {
                             entries.size()
                         )
                         + " / " + entries.size(),
-                    W - 12, 154, INK
+                    12, 167, INK
                 );
             }
 
-            // Blue dialogue panel.
+            rightText(
+                context,
+                completed + "/" + entries.size()
+                    + " Complete",
+                W - 12, 167, INK
+            );
+
             panel(
                 context,
                 8, DETAILS_TOP,
-                W - 16, H - DETAILS_TOP - 7,
+                W - 16,
+                H - DETAILS_TOP - 7,
                 BLUE, LIGHT_BLUE, WHITE
             );
 
@@ -629,21 +1020,40 @@ public final class QuestJournalScreen extends Screen {
                         textRenderer,
                         lines.get(i),
                         16,
-                        DETAILS_TOP + 19 + i * 10,
+                        DETAILS_TOP + 17 + i * 10,
                         INK,
                         false
                     );
                 }
 
+                drawRewards(
+                    context, quest, mx, my
+                );
+
+                String progress =
+                    "Progress: "
+                    + quest.progress()
+                    + "/" + quest.required();
+
                 drawText(
                     context,
-                    "Progress: " + quest.progress()
-                        + "/" + quest.required(),
+                    progress,
                     16, ACTION_Y + 7, INK
                 );
 
+                if (quest.additionalRewards()
+                        && !rewards(quest).isEmpty()) {
+
+                    drawText(
+                        context,
+                        "+ Bonus rewards",
+                        150, ACTION_Y + 7, BLUE
+                    );
+                }
+
                 boolean enabled =
                     !quest.claimed()
+                    && !expired(quest)
                     && (quest.complete()
                         || quest.retrieval());
 
@@ -670,16 +1080,23 @@ public final class QuestJournalScreen extends Screen {
 
                 String label = quest.claimed()
                     ? "CLAIMED"
-                    : quest.complete()
-                        ? "CLAIM REWARD"
-                        : quest.retrieval()
-                            ? "TURN IN"
-                            : "IN PROGRESS";
+                    : expired(quest)
+                        ? "EXPIRED"
+                        : quest.complete()
+                            ? "CLAIM REWARD"
+                            : quest.retrieval()
+                                ? "TURN IN"
+                                : "IN PROGRESS";
 
                 centeredText(
-                    context, label,
+                    context,
+                    label,
                     ACTION_X, ACTION_Y + 7,
                     ACTION_W, INK
+                );
+
+                drawRewardTooltip(
+                    context, quest, mx, my
                 );
 
             } else {
@@ -703,6 +1120,7 @@ public final class QuestJournalScreen extends Screen {
 
         selected = 0;
         scroll = 0;
+        rewardPage = 0;
     }
 
     private void ensureSelectionVisible() {
@@ -712,7 +1130,9 @@ public final class QuestJournalScreen extends Screen {
         }
 
         if (selected >= scroll + VISIBLE_ROWS) {
-            scroll = selected - VISIBLE_ROWS + 1;
+
+            scroll =
+                selected - VISIBLE_ROWS + 1;
         }
     }
 
@@ -724,9 +1144,16 @@ public final class QuestJournalScreen extends Screen {
             return;
         }
 
-        selected = Math.max(
-            0, Math.min(count - 1, selected + amount)
+        int next = Math.max(
+            0,
+            Math.min(count - 1, selected + amount)
         );
+
+        if (next != selected) {
+            rewardPage = 0;
+        }
+
+        selected = next;
 
         ensureSelectionVisible();
     }
@@ -735,7 +1162,10 @@ public final class QuestJournalScreen extends Screen {
 
         QuestEntry quest = selectedQuest();
 
-        if (quest == null || quest.claimed()) {
+        if (quest == null
+                || quest.claimed()
+                || expired(quest)) {
+
             return;
         }
 
@@ -755,7 +1185,9 @@ public final class QuestJournalScreen extends Screen {
 
     @Override
     public boolean mouseClicked(
-            double mouseX, double mouseY, int button) {
+            double mouseX,
+            double mouseY,
+            int button) {
 
         double mx = (mouseX - offsetX) / scale;
         double my = (mouseY - offsetY) / scale;
@@ -764,7 +1196,8 @@ public final class QuestJournalScreen extends Screen {
 
             if (inside(
                     mx, my,
-                    ESC_X, ESC_Y, ESC_W, ESC_H)) {
+                    ESC_X, ESC_Y,
+                    ESC_W, ESC_H)) {
 
                 close();
                 return true;
@@ -791,11 +1224,32 @@ public final class QuestJournalScreen extends Screen {
                     ROW_HEIGHT * VISIBLE_ROWS)) {
 
                 int index = scroll
-                    + (int)(my - LIST_TOP) / ROW_HEIGHT;
+                    + (int)(my - LIST_TOP)
+                        / ROW_HEIGHT;
 
                 if (index < visibleQuests().size()) {
+
+                    if (selected != index) {
+                        rewardPage = 0;
+                    }
+
                     selected = index;
                 }
+
+                return true;
+            }
+
+            QuestEntry quest = selectedQuest();
+
+            if (rewardPages(quest) > 1
+                    && inside(
+                        mx, my,
+                        332, REWARD_Y,
+                        76, 20)) {
+
+                rewardPage =
+                    (rewardPage + 1)
+                        % rewardPages(quest);
 
                 return true;
             }
@@ -817,11 +1271,35 @@ public final class QuestJournalScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(
-            double mouseX, double mouseY,
+            double mouseX,
+            double mouseY,
             double horizontalAmount,
             double verticalAmount) {
 
         if (verticalAmount != 0) {
+
+            double mx =
+                (mouseX - offsetX) / scale;
+
+            double my =
+                (mouseY - offsetY) / scale;
+
+            QuestEntry quest = selectedQuest();
+
+            if (rewardPages(quest) > 1
+                    && inside(
+                        mx, my,
+                        REWARD_X, REWARD_Y,
+                        W - REWARD_X - 12, 20)) {
+
+                rewardPage = Math.floorMod(
+                    rewardPage
+                        + (verticalAmount > 0 ? -1 : 1),
+                    rewardPages(quest)
+                );
+
+                return true;
+            }
 
             moveSelection(
                 verticalAmount > 0 ? -1 : 1
@@ -835,7 +1313,9 @@ public final class QuestJournalScreen extends Screen {
 
     @Override
     public boolean keyPressed(
-            int keyCode, int scanCode, int modifiers) {
+            int keyCode,
+            int scanCode,
+            int modifiers) {
 
         switch (keyCode) {
 
@@ -880,8 +1360,7 @@ public final class QuestJournalScreen extends Screen {
             int mouseY,
             float delta) {
 
-        // Intentionally empty.
-        // No blur, darkening or fullscreen background.
+        // No fullscreen background or blur.
     }
 
     @Override
