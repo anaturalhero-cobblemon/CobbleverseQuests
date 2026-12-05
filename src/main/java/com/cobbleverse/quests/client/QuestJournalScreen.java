@@ -1002,7 +1002,6 @@ public final class QuestJournalScreen extends Screen {
                     16, DETAILS_TOP + 7, BLUE
                 );
 
-                String description =
 
                 String description =
                     quest.description() == null
