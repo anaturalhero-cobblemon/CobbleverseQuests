@@ -37,8 +37,12 @@ public final class ProgressStore {
 
     public static void setServer(MinecraftServer value) { server = value; }
 
-    public static synchronized void load() {
-        try {
+public static synchronized void load() {
+
+    DATA.clear();
+    LAST_POSITIONS.clear();
+
+    try {
             Files.createDirectories(FILE.getParent());
             if (Files.exists(FILE)) {
                 try (Reader reader = Files.newBufferedReader(FILE)) {
@@ -50,6 +54,14 @@ public final class ProgressStore {
                         if (value.weekly == null) value.weekly = new HashMap<>();
                         if (value.dailyClaimed == null) value.dailyClaimed = new HashSet<>();
                         if (value.weeklyClaimed == null) value.weeklyClaimed = new HashSet<>();
+                        if (value.event == null)
+    value.event = new HashMap<>();
+
+if (value.eventClaimed == null)
+    value.eventClaimed = new HashSet<>();
+
+if (value.eventItemTurnIns == null)
+    value.eventItemTurnIns = new HashMap<>();
                         DATA.put(UUID.fromString(key), value);
                     });
                 }
@@ -163,6 +175,11 @@ public final class ProgressStore {
     }
 
     public static synchronized boolean claim(ServerPlayerEntity player, QuestDefinition quest) {
+        if (quest == null || QuestRotationStore.active()
+        .stream()
+        .noneMatch(q -> q.id.equals(quest.id))) {
+    return false;
+}
         PlayerProgress progress = get(player.getUuid());
         resetIfNeeded(progress);
         Map<String, Integer> bucket = bucket(progress, quest.period);
@@ -187,6 +204,11 @@ public final class ProgressStore {
      * Returns the number of items removed from the player's inventory.
      */
     public static synchronized int turnInItems(ServerPlayerEntity player, QuestDefinition quest) {
+        if (quest == null || QuestRotationStore.active()
+        .stream()
+        .noneMatch(q -> q.id.equals(quest.id))) {
+    return 0;
+}
         if (quest == null || quest.itemRequirements == null || quest.itemRequirements.isEmpty()) return 0;
         PlayerProgress progress = get(player.getUuid());
         resetIfNeeded(progress);
@@ -251,18 +273,62 @@ public final class ProgressStore {
         return true;
     }
 
-    private static Map<String, Map<String, Integer>> itemBucket(PlayerProgress progress, String period) {
-        if ("weekly".equalsIgnoreCase(period)) {
-            if (progress.weeklyItemTurnIns == null) progress.weeklyItemTurnIns = new HashMap<>();
-            return progress.weeklyItemTurnIns;
+    
+private static Map<String, Map<String, Integer>> itemBucket(
+        PlayerProgress progress, String period) {
+
+    if ("event".equalsIgnoreCase(period)) {
+        if (progress.eventItemTurnIns == null) {
+            progress.eventItemTurnIns = new HashMap<>();
         }
-        if (progress.dailyItemTurnIns == null) progress.dailyItemTurnIns = new HashMap<>();
-        return progress.dailyItemTurnIns;
+        return progress.eventItemTurnIns;
     }
 
+    if ("weekly".equalsIgnoreCase(period)) {
+        if (progress.weeklyItemTurnIns == null) {
+            progress.weeklyItemTurnIns = new HashMap<>();
+        }
+        return progress.weeklyItemTurnIns;
+    }
+
+    if (progress.dailyItemTurnIns == null) {
+        progress.dailyItemTurnIns = new HashMap<>();
+    }
+
+    return progress.dailyItemTurnIns;
+}
+
+
     private static PlayerProgress get(UUID uuid) { return DATA.computeIfAbsent(uuid, ignored -> new PlayerProgress()); }
-    private static Map<String, Integer> bucket(PlayerProgress p, String period) { return "weekly".equalsIgnoreCase(period) ? p.weekly : p.daily; }
-    private static Set<String> claimed(PlayerProgress p, String period) { return "weekly".equalsIgnoreCase(period) ? p.weeklyClaimed : p.dailyClaimed; }
+
+private static Map<String, Integer> bucket(
+        PlayerProgress p, String period) {
+
+    if ("event".equalsIgnoreCase(period)) {
+        return p.event;
+    }
+
+    if ("weekly".equalsIgnoreCase(period)) {
+        return p.weekly;
+    }
+
+    return p.daily;
+}
+
+private static Set<String> claimed(
+        PlayerProgress p, String period) {
+
+    if ("event".equalsIgnoreCase(period)) {
+        return p.eventClaimed;
+    }
+
+    if ("weekly".equalsIgnoreCase(period)) {
+        return p.weeklyClaimed;
+    }
+
+    return p.dailyClaimed;
+}
+
 
     private static void resetIfNeeded(PlayerProgress p) {
         ZoneId resetZone = ZoneId.of("America/Los_Angeles");
@@ -285,14 +351,29 @@ public final class ProgressStore {
         }
     }
 
-    private static final class PlayerProgress {
-        String dailyStamp = LocalDate.now(ZoneId.of("America/Los_Angeles")).toString();
-        String weeklyStamp = "";
-        Map<String, Integer> daily = new HashMap<>();
-        Map<String, Integer> weekly = new HashMap<>();
-        Set<String> dailyClaimed = new HashSet<>();
-        Set<String> weeklyClaimed = new HashSet<>();
-        Map<String, Map<String, Integer>> dailyItemTurnIns = new HashMap<>();
-        Map<String, Map<String, Integer>> weeklyItemTurnIns = new HashMap<>();
-    }
+private static final class PlayerProgress {
+
+    String dailyStamp = LocalDate.now(
+        ZoneId.of("America/Los_Angeles")
+    ).toString();
+
+    String weeklyStamp = "";
+
+    Map<String, Integer> daily = new HashMap<>();
+    Map<String, Integer> weekly = new HashMap<>();
+    Map<String, Integer> event = new HashMap<>();
+
+    Set<String> dailyClaimed = new HashSet<>();
+    Set<String> weeklyClaimed = new HashSet<>();
+    Set<String> eventClaimed = new HashSet<>();
+
+    Map<String, Map<String, Integer>> dailyItemTurnIns =
+        new HashMap<>();
+
+    Map<String, Map<String, Integer>> weeklyItemTurnIns =
+        new HashMap<>();
+
+    Map<String, Map<String, Integer>> eventItemTurnIns =
+        new HashMap<>();
+}
 }
