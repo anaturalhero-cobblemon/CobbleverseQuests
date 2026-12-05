@@ -214,6 +214,28 @@ public void requireRefresh() {
         ensureSelectionVisible();
     }
 
+    public List<String> availableCategories() {
+
+        return quests.stream()
+            .filter(q -> q != null)
+            .map(q -> q.category)
+            .filter(category ->
+                category != null
+                    && !category.isBlank()
+                    && category.length() <= 64
+            )
+            .filter(category ->
+                category.chars().noneMatch(
+                    c -> Character.isISOControl(c)
+                        || c == 0x00A7
+                )
+            )
+            .distinct()
+            .sorted(String.CASE_INSENSITIVE_ORDER)
+            .toList();
+    }
+
+
     private List<QuestDefinition> visibleQuests() {
 
         return quests.stream()
