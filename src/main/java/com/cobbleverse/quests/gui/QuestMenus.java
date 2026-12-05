@@ -23,10 +23,32 @@ public final class QuestMenus {
         for (QuestDefinition quest : quests) {
             if (slot >= 45) break;
             int progress = ProgressStore.getProgress(player.getUuid(), quest);
-            boolean claimed = ProgressStore.isClaimed(player.getUuid(), quest);
-            ItemStack icon = new ItemStack(claimed ? Items.LIME_DYE : (progress >= quest.required ? Items.EMERALD : iconFor(quest.objective)));
-            String status = claimed ? "CLAIMED" : progress >= quest.required ? "READY TO CLAIM" : progress + "/" + quest.required;
-            icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal(quest.title + " - " + status));
+
+boolean complete = ProgressStore.isComplete(player.getUuid(), quest);
+boolean claimed = ProgressStore.isClaimed(player.getUuid(), quest);
+
+boolean retrieval = quest.itemRequirements != null
+    && !quest.itemRequirements.isEmpty();
+
+String progressText = retrieval
+    ? ProgressStore.getProgressSummary(player.getUuid(), quest)
+    : progress + "/" + quest.required;
+
+ItemStack icon = new ItemStack(
+    claimed ? Items.LIME_DYE :
+    (complete ? Items.EMERALD : iconFor(quest.objective))
+);
+
+String status = claimed
+    ? "CLAIMED"
+    : complete
+        ? "READY TO CLAIM"
+        : progressText;
+
+icon.set(
+    DataComponentTypes.CUSTOM_NAME,
+    Text.literal(quest.title + " - " + status)
+);
             menu.setStack(slot, icon);
             menu.mapQuest(slot, quest.id);
             slot++;
