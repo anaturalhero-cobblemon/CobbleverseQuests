@@ -279,23 +279,39 @@ public final class QuestJournalNetworking {
         );
     }
 
-    private static String rotationToken(
-            QuestDefinition quest, long now) {
+
+    /**
+     * Identifies the current quest rotation and
+     * the exact quest definition presented to
+     * the player.
+     *
+     * Shared by the custom journal and the
+     * server-side chest journal.
+     */
+    public static String rotationToken(
+            QuestDefinition quest,
+            long now) {
 
         long expiration =
             QuestSchedule.expiration(quest, now);
 
         long start = 0L;
 
-        if ("event".equalsIgnoreCase(quest.period)) {
+        if ("event".equalsIgnoreCase(
+                quest.period)) {
 
             start = QuestSchedule.eventStart(quest);
         }
 
+        String revision =
+            QuestAdminNetworking.revision(quest);
+
         return quest.period
             + ":" + start
-            + ":" + expiration;
+            + ":" + expiration
+            + ":" + revision;
     }
+
 
     // Extract only simple item rewards.
     // Other reward commands remain private.
