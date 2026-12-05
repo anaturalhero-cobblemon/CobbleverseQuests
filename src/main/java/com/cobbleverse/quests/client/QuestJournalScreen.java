@@ -305,7 +305,6 @@ public final class QuestJournalScreen extends Screen {
                 by + 6, INK);
         }
 
-        super.render(context, mouseX, mouseY, delta);
     }
 
     private void changeTab(int next) {
@@ -462,7 +461,16 @@ public final class QuestJournalScreen extends Screen {
     }
 
     @Override
-    public boolean shouldPause() {
-        return false;
-    }
+public void renderBackground(
+        DrawContext context,
+        int mouseX,
+        int mouseY,
+        float delta) {
+    // Custom Quest Journal draws its own background.
+}
+
+@Override
+public boolean shouldPause() {
+    return false;
+}
 }
