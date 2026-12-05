@@ -105,6 +105,45 @@ public final class QuestRotationStore {
         return selected;
     }
 
+    /**
+     * Checks whether a quest ID belongs to the
+     * current daily or weekly rotation.
+     *
+     * Disabled quests remain protected until
+     * their selected rotation expires.
+     *
+     * This method does not remove selected IDs,
+     * reset player progress or force a new draw.
+     */
+    public static synchronized boolean isSelectedInCurrentRotation(
+            String questId) {
+
+        // Fail closed for invalid quest IDs.
+
+        if (questId == null || questId.isBlank()) {
+
+            return true;
+        }
+
+        // Apply normal daily and weekly reset
+        // boundaries before checking membership.
+
+        refresh();
+
+        // Unknown rotation membership must not
+        // authorize requirement changes.
+
+        if (state.dailyIds == null
+                || state.weeklyIds == null) {
+
+            return true;
+        }
+
+        return state.dailyIds.contains(questId)
+            || state.weeklyIds.contains(questId);
+    }
+
+
     public static synchronized List<QuestDefinition> daily() {
         refresh();
         return resolve(state.dailyIds);
