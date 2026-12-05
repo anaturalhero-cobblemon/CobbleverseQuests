@@ -1000,6 +1000,38 @@ public final class QuestMenus {
                     return;
                 }
 
+                // Protect existing player progress.
+                // Match the custom administrative editor.
+
+                if (!ProgressStore.isReady()) {
+
+                    player.sendMessage(
+                        Text.literal(
+                            "§cPlayer quest progress is unavailable. "
+                            + "Check the server log before "
+                            + "changing quest requirements."
+                        ),
+                        false
+                    );
+
+                    return;
+                }
+
+                if (ProgressStore.hasQuestHistory(questId)) {
+
+                    player.sendMessage(
+                        Text.literal(
+                            "§cThis quest has existing player records. "
+                            + "Duplicate the quest to change "
+                            + "its required amount."
+                        ),
+                        false
+                    );
+
+                    return;
+                }
+
+
                 if (quest.required >= 9999) {
 
                     player.sendMessage(
