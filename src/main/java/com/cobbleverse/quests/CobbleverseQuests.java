@@ -4,6 +4,7 @@ import com.cobblemon.mod.common.api.Priority;
 import com.cobblemon.mod.common.api.events.CobblemonEvents;
 import com.cobbleverse.quests.config.QuestConfig;
 import com.cobbleverse.quests.data.ProgressStore;
+import com.cobbleverse.quests.data.QuestRotationStore;
 import com.cobbleverse.quests.gui.QuestMenus;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -31,6 +32,7 @@ public final class CobbleverseQuests implements ModInitializer {
     @Override
     public void onInitialize() {
         QuestConfig.load();
+        QuestRotationStore.load();
         ProgressStore.load();
         ServerLifecycleEvents.SERVER_STARTED.register(server -> { SERVER = server; ProgressStore.setServer(server); });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> ProgressStore.save());
@@ -56,6 +58,7 @@ public final class CobbleverseQuests implements ModInitializer {
                 })
                 .then(literal("reload").executes(context -> {
                     QuestConfig.load();
+                    QuestRotationStore.refresh();
                     context.getSource().sendFeedback(() -> Text.literal("Cobbleverse Quests configuration reloaded."), true);
                     return 1;
                 })));
