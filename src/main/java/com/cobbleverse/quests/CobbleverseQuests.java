@@ -1,0 +1,120 @@
+package com.cobbleverse.quests;
+
+import com.cobblemon.mod.common.api.Priority;
+import com.cobblemon.mod.common.api.events.CobblemonEvents;
+import com.cobbleverse.quests.config.QuestConfig;
+import com.cobbleverse.quests.data.ProgressStore;
+import com.cobbleverse.quests.gui.QuestMenus;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.text.Text;
+import net.minecraft.util.math.Vec3d;
+import java.util.UUID;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import static net.minecraft.server.command.CommandManager.literal;
+
+public final class CobbleverseQuests implements ModInitializer {
+    public static final String MOD_ID = "cobbleversequests";
+    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+    private static MinecraftServer SERVER;
+    private static final Map<UUID, Double> WALK_REMAINDERS = new ConcurrentHashMap<>();
+
+    @Override
+    public void onInitialize() {
+        QuestConfig.load();
+        ProgressStore.load();
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> { SERVER = server; ProgressStore.setServer(server); });
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> ProgressStore.save());
+        registerCommands();
+        registerCobblemonEvents();
+        registerFabricEvents();
+        LOGGER.info("Cobbleverse Quests {} initialized (server-side mode).", "0.1.0");
+    }
+
+    private void registerCommands() {
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+            dispatcher.register(literal("quests").executes(context -> {
+                ServerPlayerEntity player = context.getSource().getPlayerOrThrow();
+                QuestMenus.openPlayerMenu(player);
+                return 1;
+            }));
+            dispatcher.register(literal("questsadmin")
+                .requires(source -> source.hasPermissionLevel(2))
+                .executes(context -> {
+                    ServerPlayerEntity player = context.getSource().getPlayerOrThrow();
+                    QuestMenus.openAdminMenu(player);
+                    return 1;
+                })
+                .then(literal("reload").executes(context -> {
+                    QuestConfig.load();
+                    context.getSource().sendFeedback(() -> Text.literal("Cobbleverse Quests configuration reloaded."), true);
+                    return 1;
+                })));
+        });
+    }
+
+    private void registerCobblemonEvents() {
+        CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, event -> {
+            ServerPlayerEntity player = event.getPlayer();
+            String speciesId = event.getPokemon().getSpecies().getResourceIdentifier().toString().toLowerCase();
+            String speciesPath = event.getPokemon().getSpecies().getResourceIdentifier().getPath().toLowerCase();
+            String primaryType = event.getPokemon().getSpecies().getPrimaryType().getName().toLowerCase();
+            ProgressStore.increment(player, "catch_any", "*", 1);
+            ProgressStore.increment(player, "catch_species", speciesId, 1);
+            ProgressStore.increment(player, "catch_species", speciesPath, 1);
+            ProgressStore.increment(player, "catch_type", primaryType, 1);
+            java.util.Set<String> types = new java.util.HashSet<>();
+            types.add(primaryType);
+            if (event.getPokemon().getSpecies().getSecondaryType() != null) {
+                String secondaryType = event.getPokemon().getSpecies().getSecondaryType().getName().toLowerCase();
+                types.add(secondaryType);
+                ProgressStore.increment(player, "catch_type", secondaryType, 1);
+            }
+            ProgressStore.incrementPokemonEvent(player, "catch_species", speciesId, types);
+        });
+
+        CobblemonEvents.BATTLE_VICTORY.subscribe(Priority.NORMAL, event -> {
+            if (event.getWasWildCapture()) return;
+            event.getWinners().forEach(actor -> actor.getPlayerUUIDs().forEach(uuid -> {
+                if (SERVER != null) {
+                    ServerPlayerEntity player = SERVER.getPlayerManager().getPlayer(uuid);
+                    if (player != null) ProgressStore.increment(player, "battle_win", "*", 1);
+                }
+            }));
+        });
+    }
+
+    private void registerFabricEvents() {
+        PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
+            if (player instanceof ServerPlayerEntity serverPlayer) {
+                ProgressStore.increment(serverPlayer, "block_break", "*", 1);
+            }
+        });
+
+        ServerTickEvents.END_WORLD_TICK.register(world -> {
+            for (ServerPlayerEntity player : world.getPlayers()) {
+                Vec3d now = player.getPos();
+                Vec3d previous = ProgressStore.getLastPosition(player.getUuid());
+                if (previous != null && player.isOnGround()) {
+                    double distance = Math.sqrt(now.squaredDistanceTo(previous));
+                    double accumulated = WALK_REMAINDERS.getOrDefault(player.getUuid(), 0.0) + distance;
+                    int wholeBlocks = (int) Math.floor(accumulated);
+                    WALK_REMAINDERS.put(player.getUuid(), accumulated - wholeBlocks);
+                    if (wholeBlocks > 0 && wholeBlocks < 8) {
+                        ProgressStore.increment(player, "walk_blocks", "*", wholeBlocks);
+                    }
+                }
+                ProgressStore.setLastPosition(player.getUuid(), now);
+            }
+        });
+    }
+}

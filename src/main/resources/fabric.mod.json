@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "cobbleversequests",
+  "version": "${version}",
+  "name": "Cobbleverse Quests",
+  "description": "A server-side quest system for Cobblemon 1.8.0 on Fabric 1.21.1.",
+  "authors": ["Cobbleverse Quests Project"],
+  "contact": {},
+  "license": "MIT",
+  "environment": "server",
+  "entrypoints": {
+    "main": ["com.cobbleverse.quests.CobbleverseQuests"]
+  },
+  "mixins": ["cobbleversequests.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.10",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabric-api": "*",
+    "cobblemon": "*"
+  }
+}

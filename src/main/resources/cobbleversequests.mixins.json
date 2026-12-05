@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "package": "com.cobbleverse.quests.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": ["ScreenHandlerMixin"],
+  "injectors": { "defaultRequire": 1 },
+  "environment": "server"
+}
