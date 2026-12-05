@@ -3,6 +3,7 @@ package com.cobbleverse.quests.gui;
 import com.cobbleverse.quests.config.QuestConfig;
 import com.cobbleverse.quests.config.QuestDefinition;
 import com.cobbleverse.quests.data.ProgressStore;
+import com.cobbleverse.quests.data.QuestRotationStore;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -17,48 +18,55 @@ public final class QuestMenus {
     private QuestMenus() {}
 
     public static void openPlayerMenu(ServerPlayerEntity player) {
+        QuestRotationStore.refresh();
         QuestMenuInventory menu = new QuestMenuInventory(QuestMenuInventory.MenuKind.PLAYER);
-        List<QuestDefinition> quests = QuestConfig.enabled();
-        int slot = 0;
+
+        ItemStack dailyHeader = new ItemStack(Items.SUNFLOWER);
+        dailyHeader.set(DataComponentTypes.CUSTOM_NAME, Text.literal("Daily Quests"));
+        menu.setStack(0, dailyHeader);
+        addQuestCards(player, menu, QuestRotationStore.daily(), 1);
+
+        ItemStack weeklyHeader = new ItemStack(Items.CLOCK);
+        weeklyHeader.set(DataComponentTypes.CUSTOM_NAME, Text.literal("Weekly Quests"));
+        menu.setStack(9, weeklyHeader);
+        addQuestCards(player, menu, QuestRotationStore.weekly(), 10);
+
+        ItemStack eventHeader = new ItemStack(Items.FIREWORK_STAR);
+        eventHeader.set(DataComponentTypes.CUSTOM_NAME, Text.literal("Event Quests"));
+        menu.setStack(18, eventHeader);
+        ItemStack eventEmpty = new ItemStack(Items.PAPER);
+        eventEmpty.set(DataComponentTypes.CUSTOM_NAME, Text.literal("No active events right now"));
+        menu.setStack(19, eventEmpty);
+
+        open(player, menu, "Cobbleverse Quest Journal");
+    }
+
+    private static void addQuestCards(ServerPlayerEntity player, QuestMenuInventory menu,
+                                      List<QuestDefinition> quests, int firstSlot) {
+        int slot = firstSlot;
         for (QuestDefinition quest : quests) {
-            if (slot >= 45) break;
+            if (slot >= firstSlot + 5) break;
             int progress = ProgressStore.getProgress(player.getUuid(), quest);
-
-boolean complete = ProgressStore.isComplete(player.getUuid(), quest);
-boolean claimed = ProgressStore.isClaimed(player.getUuid(), quest);
-
-boolean retrieval = quest.itemRequirements != null
-    && !quest.itemRequirements.isEmpty();
-
-String progressText = retrieval
-    ? ProgressStore.getProgressSummary(player.getUuid(), quest)
-    : progress + "/" + quest.required;
-
-ItemStack icon = new ItemStack(
-    claimed ? Items.LIME_DYE :
-    (complete ? Items.EMERALD : iconFor(quest.objective))
-);
-
-String status = claimed
-    ? "CLAIMED"
-    : complete
-        ? "READY TO CLAIM"
-        : progressText;
-
-icon.set(
-    DataComponentTypes.CUSTOM_NAME,
-    Text.literal(quest.title + " - " + status)
-);
+            boolean complete = ProgressStore.isComplete(player.getUuid(), quest);
+            boolean claimed = ProgressStore.isClaimed(player.getUuid(), quest);
+            boolean retrieval = quest.itemRequirements != null && !quest.itemRequirements.isEmpty();
+            String progressText = retrieval
+                ? ProgressStore.getProgressSummary(player.getUuid(), quest)
+                : progress + "/" + quest.required;
+            ItemStack icon = new ItemStack(
+                claimed ? Items.LIME_DYE : (complete ? Items.EMERALD : iconFor(quest.objective))
+            );
+            String status = claimed ? "CLAIMED" : complete ? "READY TO CLAIM" : progressText;
+            icon.set(DataComponentTypes.CUSTOM_NAME, Text.literal(quest.title + " - " + status));
             menu.setStack(slot, icon);
             menu.mapQuest(slot, quest.id);
             slot++;
         }
-        if (slot == 0) {
+        if (quests.isEmpty()) {
             ItemStack empty = new ItemStack(Items.BARRIER);
-            empty.set(DataComponentTypes.CUSTOM_NAME, Text.literal("No quests are currently enabled"));
-            menu.setStack(22, empty);
+            empty.set(DataComponentTypes.CUSTOM_NAME, Text.literal("No quests in this rotation"));
+            menu.setStack(firstSlot, empty);
         }
-        open(player, menu, "Cobbleverse Quests");
     }
 
     public static void openAdminMenu(ServerPlayerEntity player) {
@@ -97,6 +105,7 @@ icon.set(
             String questId = menu.questAt(slot);
             if (questId != null) {
                 QuestDefinition quest = QuestConfig.get(questId);
+                if (quest != null && !QuestRotationStore.active().stream().anyMatch(active -> active.id.equals(quest.id))) quest = null;
                 if (quest != null) {
                     if (quest.itemRequirements != null && !quest.itemRequirements.isEmpty()
                         && !ProgressStore.isClaimed(player.getUuid(), quest)
