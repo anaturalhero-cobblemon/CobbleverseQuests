@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/rotating-quest-board
+      - feature/quest-journal-ui
   workflow_dispatch:
 
 jobs:
