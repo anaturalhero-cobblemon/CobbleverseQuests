@@ -1003,6 +1003,8 @@ public final class QuestJournalScreen extends Screen {
                 );
 
                 String description =
+
+                String description =
                     quest.description() == null
                         ? ""
                         : quest.description();
@@ -1012,8 +1014,17 @@ public final class QuestJournalScreen extends Screen {
                     W - 36
                 );
 
+                boolean longDescription =
+                    lines.size() > 2;
+
+                int previewLines =
+                    longDescription ? 1 : 2;
+
                 for (int i = 0;
-                        i < Math.min(2, lines.size());
+                        i < Math.min(
+                            previewLines,
+                            lines.size()
+                        );
                         i++) {
 
                     context.drawText(
@@ -1025,6 +1036,18 @@ public final class QuestJournalScreen extends Screen {
                         false
                     );
                 }
+
+                if (longDescription) {
+
+                    drawText(
+                        context,
+                        "Hover to read more...",
+                        16,
+                        DETAILS_TOP + 27,
+                        BLUE
+                    );
+                }
+
 
                 drawRewards(
                     context, quest, mx, my
@@ -1098,6 +1121,59 @@ public final class QuestJournalScreen extends Screen {
                 drawRewardTooltip(
                     context, quest, mx, my
                 );
+
+                if (longDescription
+                        && inside(
+                            mx, my,
+                            12,
+                            DETAILS_TOP + 16,
+                            W - 24,
+                            20
+                        )) {
+
+                    var tooltipLines =
+                        textRenderer.wrapLines(
+                            Text.literal(description),
+                            Math.max(
+                                80,
+                                Math.min(
+                                    320,
+                                    width - 40
+                                )
+                            )
+                        );
+
+                    context.getMatrices().push();
+
+                    try {
+
+                        // Undo the custom journal scale
+                        // for native tooltip rendering.
+
+                        context.getMatrices().scale(
+                            1.0f / scale,
+                            1.0f / scale,
+                            1.0f
+                        );
+
+                        context.getMatrices().translate(
+                            -offsetX,
+                            -offsetY,
+                            400
+                        );
+
+                        context.drawOrderedTooltip(
+                            textRenderer,
+                            tooltipLines,
+                            mouseX,
+                            mouseY
+                        );
+
+                    } finally {
+
+                        context.getMatrices().pop();
+                    }
+                }
 
             } else {
 
