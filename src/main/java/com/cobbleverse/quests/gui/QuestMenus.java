@@ -105,9 +105,9 @@ public final class QuestMenus {
             String questId = menu.questAt(slot);
             if (questId != null) {
                 QuestDefinition quest = QuestConfig.get(questId);
-                if (quest != null) {
-    final String questId = quest.id;
-    if (QuestRotationStore.active().stream().noneMatch(active -> active.id.equals(questId))) {
+if (quest != null) {
+    final String rotationCheckId = quest.id;
+    if (QuestRotationStore.active().stream().noneMatch(active -> active.id.equals(rotationCheckId))) {
         quest = null;
     }
 }
