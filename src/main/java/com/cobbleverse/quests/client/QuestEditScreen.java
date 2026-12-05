@@ -461,13 +461,18 @@ public final class QuestEditScreen extends Screen {
         }
     }
 
-    private void returnToParent() {
+private void returnToParent() {
 
-        if (client != null) {
+    if (client != null) {
 
-            client.setScreen(parent);
+        if (stale) {
+
+            parent.requireRefresh();
         }
+
+        client.setScreen(parent);
     }
+}
 
     @Override
     public void close() {
