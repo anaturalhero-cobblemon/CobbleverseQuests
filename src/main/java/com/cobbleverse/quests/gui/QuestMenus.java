@@ -354,25 +354,22 @@ public final class QuestMenus {
         return "§a";
     }
 
+
+    /**
+     * Use the same quest rotation and definition
+     * revision token as the custom player journal.
+     */
     private static String rotationToken(
             QuestDefinition quest,
             long now) {
 
-        long expiration =
-            QuestSchedule.expiration(quest, now);
-
-        long start = 0L;
-
-        if ("event".equalsIgnoreCase(
-                quest.period)) {
-
-            start = QuestSchedule.eventStart(quest);
-        }
-
-        return quest.period
-            + ":" + start
-            + ":" + expiration;
+        return com.cobbleverse.quests.network
+            .QuestJournalNetworking.rotationToken(
+                quest,
+                now
+            );
     }
+
 
     private static void addQuestCards(
             ServerPlayerEntity player,
