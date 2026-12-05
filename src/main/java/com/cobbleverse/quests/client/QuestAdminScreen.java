@@ -129,6 +129,19 @@ public final class QuestAdminScreen extends Screen {
     // Receive the updated configuration and
     // the result of an administrative action.
 
+public void requireRefresh() {
+
+    awaitingResponse = false;
+    refreshRequired = true;
+
+    lastRequest = System.nanoTime();
+
+    statusMessage =
+        "Press R to refresh the quest pool.";
+
+    statusSuccess = false;
+}
+    
     public void applyAdminData(AdminData data) {
 
         updateQuests(data.quests());
@@ -626,13 +639,21 @@ public final class QuestAdminScreen extends Screen {
     // The actual editing screen is added
     // during Step 25D.
 
-    private void openEditor() {
+private void openEditor() {
 
-        statusMessage =
-            "Basic quest editor is not available yet.";
+    QuestDefinition quest = selectedQuest();
 
-        statusSuccess = false;
+    if (quest == null
+            || !mutationsAvailable()
+            || client == null) {
+
+        return;
     }
+
+    client.setScreen(
+        new QuestEditScreen(this, quest)
+    );
+}
 
     private void openConfirmation(
             String action,
@@ -977,18 +998,15 @@ public final class QuestAdminScreen extends Screen {
         boolean available =
             quest != null && mutationsAvailable();
 
-        // EDIT is intentionally disabled until
-        // the basic editor is implemented.
-
-        drawButton(
-            context,
-            "EDIT",
-            ACTION_X, ACTION_Y,
-            ACTION_W, ACTION_H,
-            CREAM,
-            false,
-            mx, my
-        );
+drawButton(
+    context,
+    "EDIT",
+    ACTION_X, ACTION_Y,
+    ACTION_W, ACTION_H,
+    CREAM,
+    available,
+    mx, my
+);
 
         drawButton(
             context,
