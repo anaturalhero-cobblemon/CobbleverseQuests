@@ -136,7 +136,6 @@ public static synchronized List<QuestDefinition> active() {
 
     return List.copyOf(result);
 }
-    }
 
     private static List<QuestDefinition> resolve(List<String> ids) {
         List<QuestDefinition> result = new ArrayList<>();
