@@ -965,6 +965,13 @@ public final class QuestMenus {
                 // Match the restrictions used by
                 // the custom administrative editor.
 
+
+                boolean selected =
+                    QuestRotationStore
+                        .isSelectedInCurrentRotation(
+                            questId
+                        );
+
                 boolean active =
                     QuestRotationStore.active()
                         .stream()
@@ -972,7 +979,7 @@ public final class QuestMenus {
                             q -> questId.equals(q.id)
                         );
 
-                if (quest.enabled || active) {
+                if (quest.enabled) {
 
                     player.sendMessage(
                         Text.literal(
@@ -984,6 +991,22 @@ public final class QuestMenus {
 
                     return;
                 }
+
+                if (selected || active) {
+
+                    player.sendMessage(
+                        Text.literal(
+                            "§cThis quest belongs to the "
+                            + "current rotation. Wait for "
+                            + "the rotation to reset before "
+                            + "changing its required amount."
+                        ),
+                        false
+                    );
+
+                    return;
+                }
+
 
                 if ("retrieval".equalsIgnoreCase(
                         quest.objective)) {
