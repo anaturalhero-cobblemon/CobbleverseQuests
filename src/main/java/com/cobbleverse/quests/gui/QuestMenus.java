@@ -105,7 +105,12 @@ public final class QuestMenus {
             String questId = menu.questAt(slot);
             if (questId != null) {
                 QuestDefinition quest = QuestConfig.get(questId);
-                if (quest != null && !QuestRotationStore.active().stream().anyMatch(active -> active.id.equals(quest.id))) quest = null;
+                if (quest != null) {
+    final String questId = quest.id;
+    if (QuestRotationStore.active().stream().noneMatch(active -> active.id.equals(questId))) {
+        quest = null;
+    }
+}
                 if (quest != null) {
                     if (quest.itemRequirements != null && !quest.itemRequirements.isEmpty()
                         && !ProgressStore.isClaimed(player.getUuid(), quest)
