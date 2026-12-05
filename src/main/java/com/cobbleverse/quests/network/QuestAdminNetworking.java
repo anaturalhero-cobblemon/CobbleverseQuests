@@ -6,6 +6,7 @@ import com.cobbleverse.quests.config.QuestConfig;
 import com.cobbleverse.quests.config.QuestDefinition;
 import com.cobbleverse.quests.config.QuestCondition;
 import com.cobbleverse.quests.config.QuestObjectiveValidator;
+import com.cobbleverse.quests.data.ProgressStore;
 import com.cobbleverse.quests.data.QuestRotationStore;
 import com.cobbleverse.quests.gui.QuestMenus;
 
@@ -27,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
+import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -75,7 +77,6 @@ public final class QuestAdminNetworking {
 
         @Override
         public Id<? extends CustomPayload> getId() {
-
             return ID;
         }
     }
@@ -99,7 +100,6 @@ public final class QuestAdminNetworking {
 
         @Override
         public Id<? extends CustomPayload> getId() {
-
             return ID;
         }
     }
@@ -123,7 +123,6 @@ public final class QuestAdminNetworking {
 
         @Override
         public Id<? extends CustomPayload> getId() {
-
             return ID;
         }
     }
@@ -146,9 +145,6 @@ public final class QuestAdminNetworking {
         String category,
         int required
     ) {}
-
-    // Advanced objective fields.
-    // Rewards and unrelated settings are excluded.
 
     public record ObjectiveEdit(
         String objective,
@@ -267,7 +263,6 @@ public final class QuestAdminNetworking {
             QuestDefinition quest) {
 
         if (quest == null) {
-
             return "";
         }
 
@@ -304,14 +299,10 @@ public final class QuestAdminNetworking {
         );
     }
 
-    // Helper for the future advanced editor.
-    // Uses the same serialized request as the server.
-
     public static boolean fitsEditPacket(
             AdminEditRequest request) {
 
         if (request == null) {
-
             return false;
         }
 
@@ -547,6 +538,45 @@ public final class QuestAdminNetworking {
             .anyMatch(
                 q -> questId.equals(q.id)
             );
+    }
+
+    // --------------------------------------------------
+    // PLAYER PROGRESS PROTECTION
+    // --------------------------------------------------
+
+    private static boolean checkProgressProtection(
+            ServerPlayerEntity player,
+            String questId) {
+
+        if (!ProgressStore.isReady()) {
+
+            sendResult(
+                player,
+                false,
+                questId,
+                "Player quest progress is unavailable. "
+                    + "Check the server log before "
+                    + "changing quest requirements."
+            );
+
+            return false;
+        }
+
+        if (ProgressStore.hasQuestHistory(questId)) {
+
+            sendResult(
+                player,
+                false,
+                questId,
+                "This quest has existing player records. "
+                    + "Duplicate the quest to change "
+                    + "its objective or required amount."
+            );
+
+            return false;
+        }
+
+        return true;
     }
 
     // --------------------------------------------------
@@ -892,6 +922,19 @@ public final class QuestAdminNetworking {
             return;
         }
 
+        // Cosmetic edits remain available.
+        // Quantity changes require safe progress storage
+        // and no existing player history.
+
+        if (edit.required() != original.required
+                && !checkProgressProtection(
+                    player,
+                    id
+                )) {
+
+            return;
+        }
+
         // Copy the server's original definition.
 
         QuestDefinition updated = GSON.fromJson(
@@ -969,6 +1012,14 @@ public final class QuestAdminNetworking {
                 "Disable this quest before changing "
                     + "its objective."
             );
+
+            return;
+        }
+
+        // Protect existing player progress,
+        // reward claims and submitted items.
+
+        if (!checkProgressProtection(player, id)) {
 
             return;
         }
@@ -1071,8 +1122,11 @@ public final class QuestAdminNetworking {
 
         // Non-retrieval objectives cannot retain
         // unrelated item requirements.
+        // Replace the list rather than clearing it
+        // to support older definitions with null lists.
 
-        updated.itemRequirements.clear();
+        updated.itemRequirements =
+            new ArrayList<>();
 
         // Validate the normalized definition again.
 
@@ -1098,20 +1152,16 @@ public final class QuestAdminNetworking {
         }
 
         // Temporary safety gate.
-        //
-        // Step 27B.3 will connect progress protection
-        // before objective mutations become available.
-        //
-        // Species registry validation will also be
-        // completed before enabling objective saves.
+        // Progress protection is now connected.
+        // Species registry validation is still required
+        // before objective persistence can be enabled.
 
         sendResult(
             player,
             false,
             id,
-            "Objective editing is not yet available. "
-                + "Progress and species validation "
-                + "must be completed first."
+            "Objective editing is awaiting "
+                + "Pokemon species registry validation."
         );
     }
 
