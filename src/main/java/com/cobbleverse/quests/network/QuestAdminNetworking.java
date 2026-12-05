@@ -4,6 +4,8 @@ package com.cobbleverse.quests.network;
 import com.cobbleverse.quests.CobbleverseQuests;
 import com.cobbleverse.quests.config.QuestConfig;
 import com.cobbleverse.quests.config.QuestDefinition;
+import com.cobbleverse.quests.config.QuestCondition;
+import com.cobbleverse.quests.config.QuestObjectiveValidator;
 import com.cobbleverse.quests.data.QuestRotationStore;
 import com.cobbleverse.quests.gui.QuestMenus;
 
@@ -29,6 +31,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class QuestAdminNetworking {
@@ -49,7 +52,9 @@ public final class QuestAdminNetworking {
 
     private QuestAdminNetworking() {}
 
-    // Server-to-client administrative quest data.
+    // --------------------------------------------------
+    // NETWORK PAYLOADS
+    // --------------------------------------------------
 
     public record AdminDataPayload(String json)
             implements CustomPayload {
@@ -70,11 +75,10 @@ public final class QuestAdminNetworking {
 
         @Override
         public Id<? extends CustomPayload> getId() {
+
             return ID;
         }
     }
-
-    // Read-only administrative requests.
 
     public record AdminRequestPayload(String action)
             implements CustomPayload {
@@ -95,11 +99,10 @@ public final class QuestAdminNetworking {
 
         @Override
         public Id<? extends CustomPayload> getId() {
+
             return ID;
         }
     }
-
-    // Separate packet for administrative changes.
 
     public record AdminEditPayload(String json)
             implements CustomPayload {
@@ -120,11 +123,14 @@ public final class QuestAdminNetworking {
 
         @Override
         public Id<? extends CustomPayload> getId() {
+
             return ID;
         }
     }
 
-    // Complete administrative snapshot.
+    // --------------------------------------------------
+    // ADMINISTRATIVE DATA
+    // --------------------------------------------------
 
     public record AdminData(
         boolean openScreen,
@@ -134,9 +140,6 @@ public final class QuestAdminNetworking {
         boolean success
     ) {}
 
-    // Basic editable fields.
-    // Advanced fields remain server-controlled.
-
     public record BasicEdit(
         String title,
         String description,
@@ -144,15 +147,50 @@ public final class QuestAdminNetworking {
         int required
     ) {}
 
-    // Administrative mutation request.
+    // Advanced objective fields.
+    // Rewards and unrelated settings are excluded.
+
+    public record ObjectiveEdit(
+        String objective,
+        String target,
+        String matchMode,
+        List<QuestCondition> conditions,
+        int required
+    ) {}
 
     public record AdminEditRequest(
         String action,
         String questId,
         String period,
         String expectedRevision,
-        BasicEdit edit
-    ) {}
+        BasicEdit edit,
+        ObjectiveEdit objectiveEdit
+    ) {
+
+        // Preserve compatibility with existing
+        // administrative screens and basic edits.
+
+        public AdminEditRequest(
+                String action,
+                String questId,
+                String period,
+                String expectedRevision,
+                BasicEdit edit) {
+
+            this(
+                action,
+                questId,
+                period,
+                expectedRevision,
+                edit,
+                null
+            );
+        }
+    }
+
+    // --------------------------------------------------
+    // PAYLOAD REGISTRATION
+    // --------------------------------------------------
 
     public static void registerPayloads() {
 
@@ -172,6 +210,10 @@ public final class QuestAdminNetworking {
         );
     }
 
+    // --------------------------------------------------
+    // PERMISSIONS AND RATE LIMITING
+    // --------------------------------------------------
+
     public static boolean canAdmin(
             ServerPlayerEntity player) {
 
@@ -185,19 +227,22 @@ public final class QuestAdminNetworking {
 
         boolean[] allowed = {false};
 
-        LAST_REQUEST.compute(uuid, (id, previous) -> {
+        LAST_REQUEST.compute(
+            uuid,
+            (id, previous) -> {
 
-            if (previous == null
-                    || now - previous
-                        >= REQUEST_INTERVAL_NS) {
+                if (previous == null
+                        || now - previous
+                            >= REQUEST_INTERVAL_NS) {
 
-                allowed[0] = true;
+                    allowed[0] = true;
 
-                return now;
+                    return now;
+                }
+
+                return previous;
             }
-
-            return previous;
-        });
+        );
 
         return allowed[0];
     }
@@ -208,16 +253,15 @@ public final class QuestAdminNetworking {
         player.sendMessage(
             Text.literal(
                 "You do not have permission "
-                + "to administer quests."
+                    + "to administer quests."
             ),
             false
         );
     }
 
-    // A revision identifies the exact quest definition
-    // the administrator was viewing.
-    // Stale edits are rejected rather than overwriting
-    // changes made by another administrator.
+    // --------------------------------------------------
+    // REVISION VALIDATION
+    // --------------------------------------------------
 
     public static String revision(
             QuestDefinition quest) {
@@ -230,7 +274,9 @@ public final class QuestAdminNetworking {
         try {
 
             MessageDigest digest =
-                MessageDigest.getInstance("SHA-256");
+                MessageDigest.getInstance(
+                    "SHA-256"
+                );
 
             byte[] bytes = digest.digest(
                 GSON.toJson(quest).getBytes(
@@ -238,15 +284,17 @@ public final class QuestAdminNetworking {
                 )
             );
 
-            return HexFormat.of().formatHex(bytes);
+            return HexFormat.of()
+                .formatHex(bytes);
 
-        } catch (NoSuchAlgorithmException exception) {
+        } catch (
+                NoSuchAlgorithmException exception) {
 
-            throw new IllegalStateException(exception);
+            throw new IllegalStateException(
+                exception
+            );
         }
     }
-
-    // Shared helper for the future admin editor.
 
     public static AdminEditPayload editPayload(
             AdminEditRequest request) {
@@ -255,6 +303,25 @@ public final class QuestAdminNetworking {
             GSON.toJson(request)
         );
     }
+
+    // Helper for the future advanced editor.
+    // Uses the same serialized request as the server.
+
+    public static boolean fitsEditPacket(
+            AdminEditRequest request) {
+
+        if (request == null) {
+
+            return false;
+        }
+
+        return GSON.toJson(request).length()
+            <= MAX_EDIT_LENGTH;
+    }
+
+    // --------------------------------------------------
+    // SERVER NETWORK RECEIVERS
+    // --------------------------------------------------
 
     public static void registerServerReceivers() {
 
@@ -265,7 +332,7 @@ public final class QuestAdminNetworking {
                 )
         );
 
-        // Read-only requests.
+        // Read-only administrative requests.
 
         ServerPlayNetworking.registerGlobalReceiver(
             AdminRequestPayload.ID,
@@ -282,7 +349,8 @@ public final class QuestAdminNetworking {
                     return;
                 }
 
-                if (!allowRequest(player.getUuid())) {
+                if (!allowRequest(
+                        player.getUuid())) {
 
                     return;
                 }
@@ -292,6 +360,7 @@ public final class QuestAdminNetworking {
                     if (!canAdmin(player)) {
 
                         denyAccess(player);
+
                         return;
                     }
 
@@ -303,7 +372,7 @@ public final class QuestAdminNetworking {
             }
         );
 
-        // Configuration mutation requests.
+        // Administrative mutation requests.
 
         ServerPlayNetworking.registerGlobalReceiver(
             AdminEditPayload.ID,
@@ -312,31 +381,38 @@ public final class QuestAdminNetworking {
                 ServerPlayerEntity player =
                     context.player();
 
-                if (payload.json() == null
-                        || payload.json().length()
-                            > MAX_EDIT_LENGTH) {
-
-                    return;
-                }
-
-                if (!allowRequest(player.getUuid())) {
+                if (!allowRequest(
+                        player.getUuid())) {
 
                     return;
                 }
 
                 context.server().execute(() -> {
 
-                    // Never trust client permissions.
-
                     if (!canAdmin(player)) {
 
                         denyAccess(player);
+
                         return;
                     }
 
                     if (!ServerPlayNetworking.canSend(
                             player,
                             AdminDataPayload.ID)) {
+
+                        return;
+                    }
+
+                    if (payload.json() == null
+                            || payload.json().length()
+                                > MAX_EDIT_LENGTH) {
+
+                        sendResult(
+                            player,
+                            false,
+                            "",
+                            "Administrative request is too large."
+                        );
 
                         return;
                     }
@@ -350,7 +426,8 @@ public final class QuestAdminNetworking {
                             AdminEditRequest.class
                         );
 
-                    } catch (RuntimeException exception) {
+                    } catch (
+                            RuntimeException exception) {
 
                         sendResult(
                             player,
@@ -375,11 +452,18 @@ public final class QuestAdminNetworking {
                         return;
                     }
 
-                    handleEdit(player, request);
+                    handleEdit(
+                        player,
+                        request
+                    );
                 });
             }
         );
     }
+
+    // --------------------------------------------------
+    // SHARED TEXT VALIDATION
+    // --------------------------------------------------
 
     private static boolean validText(
             String value,
@@ -428,9 +512,6 @@ public final class QuestAdminNetworking {
         String normalized =
             normalizeDescription(value);
 
-        // Allow up to 12 explicit lines.
-        // Automatic visual wrapping is separate.
-
         long lineCount = 1L
             + normalized.chars()
                 .filter(c -> c == '\n')
@@ -441,9 +522,6 @@ public final class QuestAdminNetworking {
             return false;
         }
 
-        // Permit line breaks but reject other
-        // control characters and formatting codes.
-
         return normalized.chars().noneMatch(
             c -> c == 0x00A7
                 || (
@@ -452,7 +530,6 @@ public final class QuestAdminNetworking {
                 )
         );
     }
-
 
     private static boolean validPeriod(
             String period) {
@@ -467,8 +544,14 @@ public final class QuestAdminNetworking {
 
         return QuestRotationStore.active()
             .stream()
-            .anyMatch(q -> questId.equals(q.id));
+            .anyMatch(
+                q -> questId.equals(q.id)
+            );
     }
+
+    // --------------------------------------------------
+    // ADMINISTRATIVE ACTION ROUTING
+    // --------------------------------------------------
 
     private static void handleEdit(
             ServerPlayerEntity player,
@@ -477,6 +560,7 @@ public final class QuestAdminNetworking {
         if (!canAdmin(player)) {
 
             denyAccess(player);
+
             return;
         }
 
@@ -495,9 +579,12 @@ public final class QuestAdminNetworking {
 
         String action = request.action();
 
+        // Create a disabled quest draft.
+
         if ("create".equals(action)) {
 
-            if (!validPeriod(request.period())) {
+            if (!validPeriod(
+                    request.period())) {
 
                 sendResult(
                     player,
@@ -536,11 +623,14 @@ public final class QuestAdminNetworking {
             return;
         }
 
+        // Explicit allowlist of supported actions.
+
         if (!"duplicate".equals(action)
                 && !"enable".equals(action)
                 && !"disable".equals(action)
                 && !"delete".equals(action)
-                && !"save_basic".equals(action)) {
+                && !"save_basic".equals(action)
+                && !"save_objective".equals(action)) {
 
             sendResult(
                 player,
@@ -554,7 +644,10 @@ public final class QuestAdminNetworking {
 
         String id = request.questId();
 
-        if (!validText(id, 256, false)) {
+        if (!validText(
+                id,
+                256,
+                false)) {
 
             sendResult(
                 player,
@@ -581,7 +674,7 @@ public final class QuestAdminNetworking {
             return;
         }
 
-        // Reject stale changes.
+        // Reject stale administrative changes.
 
         if (!revision(original).equals(
                 request.expectedRevision())) {
@@ -626,7 +719,9 @@ public final class QuestAdminNetworking {
 
             case "enable" -> {
 
-                if (!QuestConfig.setEnabled(id, true)) {
+                if (!QuestConfig.setEnabled(
+                        id,
+                        true)) {
 
                     sendResult(
                         player,
@@ -648,7 +743,9 @@ public final class QuestAdminNetworking {
 
             case "disable" -> {
 
-                if (!QuestConfig.setEnabled(id, false)) {
+                if (!QuestConfig.setEnabled(
+                        id,
+                        false)) {
 
                     sendResult(
                         player,
@@ -669,8 +766,6 @@ public final class QuestAdminNetworking {
             }
 
             case "delete" -> {
-
-                // Require disabling before deletion.
 
                 if (original.enabled) {
 
@@ -712,8 +807,21 @@ public final class QuestAdminNetworking {
                     request.edit()
                 );
             }
+
+            case "save_objective" -> {
+
+                saveObjective(
+                    player,
+                    original,
+                    request.objectiveEdit()
+                );
+            }
         }
     }
+
+    // --------------------------------------------------
+    // BASIC QUEST EDITING
+    // --------------------------------------------------
 
     private static void saveBasic(
             ServerPlayerEntity player,
@@ -723,10 +831,16 @@ public final class QuestAdminNetworking {
         String id = original.id;
 
         if (edit == null
-                || !validText(edit.title(), 100, false)
-                || !validDescription(edit.description())
                 || !validText(
-                    edit.category(), 64, false)
+                    edit.title(),
+                    100,
+                    false)
+                || !validDescription(
+                    edit.description())
+                || !validText(
+                    edit.category(),
+                    64,
+                    false)
                 || edit.required() < 1
                 || edit.required() > 9999) {
 
@@ -740,11 +854,13 @@ public final class QuestAdminNetworking {
             return;
         }
 
-        // Do not change the required amount of an
-        // active quest while players are completing it.
+        // Protect enabled and active quests.
 
         if (edit.required() != original.required
-                && (original.enabled || isActive(id))) {
+                && (
+                    original.enabled
+                    || isActive(id)
+                )) {
 
             sendResult(
                 player,
@@ -757,12 +873,13 @@ public final class QuestAdminNetworking {
             return;
         }
 
-        // Retrieval quantities must match the
-        // item requirements. Edit those in Step 28.
+        // Retrieval quantities must match
+        // their item requirements.
 
         if ("retrieval".equalsIgnoreCase(
                 original.objective)
-                && edit.required() != original.required) {
+                && edit.required()
+                    != original.required) {
 
             sendResult(
                 player,
@@ -776,18 +893,19 @@ public final class QuestAdminNetworking {
         }
 
         // Copy the server's original definition.
-        // Never accept an entire replacement quest
-        // or arbitrary reward commands from a client.
 
         QuestDefinition updated = GSON.fromJson(
             GSON.toJson(original),
             QuestDefinition.class
         );
 
-        updated.title = edit.title().trim();
+        updated.title =
+            edit.title().trim();
 
-updated.description =
-    normalizeDescription(edit.description()).strip();
+        updated.description =
+            normalizeDescription(
+                edit.description()
+            ).strip();
 
         updated.category =
             edit.category().trim();
@@ -795,7 +913,9 @@ updated.description =
         updated.required =
             edit.required();
 
-        if (!QuestConfig.replaceQuest(id, updated)) {
+        if (!QuestConfig.replaceQuest(
+                id,
+                updated)) {
 
             sendResult(
                 player,
@@ -815,6 +935,190 @@ updated.description =
         );
     }
 
+    // --------------------------------------------------
+    // ADVANCED OBJECTIVE EDITING
+    // --------------------------------------------------
+
+    private static void saveObjective(
+            ServerPlayerEntity player,
+            QuestDefinition original,
+            ObjectiveEdit edit) {
+
+        String id = original.id;
+
+        if (edit == null) {
+
+            sendResult(
+                player,
+                false,
+                id,
+                "Objective settings are missing."
+            );
+
+            return;
+        }
+
+        // Objective changes require a disabled quest.
+
+        if (original.enabled || isActive(id)) {
+
+            sendResult(
+                player,
+                false,
+                id,
+                "Disable this quest before changing "
+                    + "its objective."
+            );
+
+            return;
+        }
+
+        // Validate every client-supplied field.
+
+        QuestObjectiveValidator.Result result =
+            QuestObjectiveValidator.validate(
+                edit.objective(),
+                edit.target(),
+                edit.matchMode(),
+                edit.conditions(),
+                edit.required()
+            );
+
+        if (!result.valid()) {
+
+            sendResult(
+                player,
+                false,
+                id,
+                result.message()
+            );
+
+            return;
+        }
+
+        String objective =
+            edit.objective()
+                .trim()
+                .toLowerCase(Locale.ROOT);
+
+        // Retrieval conversion requires coordinated
+        // item requirement editing in Step 28.
+
+        if ("retrieval".equalsIgnoreCase(
+                original.objective)
+                || "retrieval".equals(objective)) {
+
+            sendResult(
+                player,
+                false,
+                id,
+                "Retrieval objectives must be edited "
+                    + "through item requirements."
+            );
+
+            return;
+        }
+
+        // Copy the original server definition.
+        // Never accept a complete quest definition
+        // or arbitrary reward commands from a client.
+
+        QuestDefinition updated = GSON.fromJson(
+            GSON.toJson(original),
+            QuestDefinition.class
+        );
+
+        updated.objective = objective;
+
+        // Normalize legacy targets and condition groups.
+
+        if (!edit.conditions().isEmpty()) {
+
+            updated.target = "*";
+
+        } else if (
+                "catch_species".equals(objective)) {
+
+            updated.target =
+                QuestObjectiveValidator
+                    .normalizeSpeciesId(
+                        edit.target()
+                    );
+
+        } else if (
+                "catch_type".equals(objective)) {
+
+            updated.target =
+                edit.target()
+                    .trim()
+                    .toLowerCase(Locale.ROOT);
+
+        } else {
+
+            updated.target = "*";
+        }
+
+        updated.matchMode =
+            edit.matchMode();
+
+        updated.conditions =
+            QuestObjectiveValidator.copyConditions(
+                edit.conditions()
+            );
+
+        updated.required =
+            edit.required();
+
+        // Non-retrieval objectives cannot retain
+        // unrelated item requirements.
+
+        updated.itemRequirements.clear();
+
+        // Validate the normalized definition again.
+
+        QuestObjectiveValidator.Result normalized =
+            QuestObjectiveValidator.validate(
+                updated.objective,
+                updated.target,
+                updated.matchMode,
+                updated.conditions,
+                updated.required
+            );
+
+        if (!normalized.valid()) {
+
+            sendResult(
+                player,
+                false,
+                id,
+                normalized.message()
+            );
+
+            return;
+        }
+
+        // Temporary safety gate.
+        //
+        // Step 27B.3 will connect progress protection
+        // before objective mutations become available.
+        //
+        // Species registry validation will also be
+        // completed before enabling objective saves.
+
+        sendResult(
+            player,
+            false,
+            id,
+            "Objective editing is not yet available. "
+                + "Progress and species validation "
+                + "must be completed first."
+        );
+    }
+
+    // --------------------------------------------------
+    // MUTATION COMPLETION
+    // --------------------------------------------------
+
     private static void completeChange(
             ServerPlayerEntity player,
             String action,
@@ -822,7 +1126,6 @@ updated.description =
             String message) {
 
         // Preserve the current rotation.
-        // Do not randomly redraw quests after edits.
 
         QuestRotationStore.refresh();
 
@@ -854,8 +1157,11 @@ updated.description =
 
         player.sendMessage(
             Text.literal(
-                (success ? "[Quests] " : "[Quests Error] ")
-                    + message
+                (
+                    success
+                        ? "[Quests] "
+                        : "[Quests Error] "
+                ) + message
             ),
             false
         );
@@ -869,12 +1175,17 @@ updated.description =
         );
     }
 
+    // --------------------------------------------------
+    // ADMIN SCREEN OPENING
+    // --------------------------------------------------
+
     public static void openAdmin(
             ServerPlayerEntity player) {
 
         if (!canAdmin(player)) {
 
             denyAccess(player);
+
             return;
         }
 
@@ -882,7 +1193,10 @@ updated.description =
                 player,
                 AdminDataPayload.ID)) {
 
-            sendAdminData(player, true);
+            sendAdminData(
+                player,
+                true
+            );
 
         } else {
 
@@ -937,7 +1251,7 @@ updated.description =
             player.sendMessage(
                 Text.literal(
                     "The quest pool is too large "
-                    + "for the current admin data packet."
+                        + "for the current admin data packet."
                 ),
                 false
             );
