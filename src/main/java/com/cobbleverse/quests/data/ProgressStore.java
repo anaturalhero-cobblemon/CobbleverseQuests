@@ -105,6 +105,42 @@ public final class ProgressStore {
         if (changed) save();
     }
 
+    public static synchronized String getProgressSummary(UUID uuid, QuestDefinition quest) {
+        PlayerProgress progress = get(uuid);
+        resetIfNeeded(progress);
+
+        if (quest.itemRequirements == null || quest.itemRequirements.isEmpty()) {
+            return getProgress(uuid, quest) + "/" + quest.required;
+        }
+
+        Map<String, Integer> turnedIn = itemBucket(progress, quest.period)
+            .getOrDefault(quest.id, Map.of());
+
+        StringBuilder summary = new StringBuilder();
+
+        for (com.cobbleverse.quests.config.ItemRequirement requirement : quest.itemRequirements) {
+            if (requirement == null || requirement.itemId == null) continue;
+
+            if (summary.length() > 0) {
+                summary.append(", ");
+            }
+
+            int current = turnedIn.getOrDefault(
+                requirement.itemId.toLowerCase(Locale.ROOT), 0
+            );
+
+            summary.append(requirement.itemId)
+                .append(": ")
+                .append(current)
+                .append("/")
+                .append(requirement.amount);
+        }
+
+        return summary.toString();
+    }
+
+
+    
     public static synchronized int getProgress(UUID uuid, QuestDefinition quest) {
         PlayerProgress progress = get(uuid);
         resetIfNeeded(progress);
