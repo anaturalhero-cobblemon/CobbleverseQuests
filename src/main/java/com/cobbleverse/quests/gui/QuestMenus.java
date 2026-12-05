@@ -813,6 +813,7 @@ public final class QuestMenus {
         );
     }
 
+
     public static void handleClick(
             ServerPlayerEntity player,
             QuestMenuInventory menu,
@@ -838,28 +839,183 @@ public final class QuestMenus {
             return;
         }
 
+        // Allow configuration reload even when
+        // administrative saving is disabled.
+
+        if (slot == 50) {
+
+            QuestConfig.load();
+
+            player.sendMessage(
+                Text.literal(
+                    QuestConfig.isReady()
+                        ? "§aQuest configuration reloaded."
+                        : "§cConfiguration reload failed. "
+                            + "Check the server log."
+                ),
+                false
+            );
+
+            openAdminMenu(player);
+
+            return;
+        }
+
+        if (!QuestConfig.isReady()) {
+
+            player.sendMessage(
+                Text.literal(
+                    "§cQuest configuration is not ready. "
+                    + "Check the server log and reload."
+                ),
+                false
+            );
+
+            return;
+        }
+
         String questId = menu.questAt(slot);
 
         if (questId != null) {
 
+            QuestDefinition quest =
+                QuestConfig.get(questId);
+
+            if (quest == null) {
+
+                player.sendMessage(
+                    Text.literal(
+                        "§cQuest no longer exists."
+                    ),
+                    false
+                );
+
+                openAdminMenu(player);
+
+                return;
+            }
+
             if (button == 1) {
+
+                // Match the restrictions used by
+                // the custom administrative editor.
+
+                boolean active =
+                    QuestRotationStore.active()
+                        .stream()
+                        .anyMatch(
+                            q -> questId.equals(q.id)
+                        );
+
+                if (quest.enabled || active) {
+
+                    player.sendMessage(
+                        Text.literal(
+                            "§cDisable this quest before "
+                            + "changing its required amount."
+                        ),
+                        false
+                    );
+
+                    return;
+                }
+
+                if ("retrieval".equalsIgnoreCase(
+                        quest.objective)) {
+
+                    player.sendMessage(
+                        Text.literal(
+                            "§cRetrieval quantities must "
+                            + "be edited through item "
+                            + "requirements."
+                        ),
+                        false
+                    );
+
+                    return;
+                }
+
+                if (quest.required >= 9999) {
+
+                    player.sendMessage(
+                        Text.literal(
+                            "§cMaximum required quantity "
+                            + "is 9999."
+                        ),
+                        false
+                    );
+
+                    return;
+                }
+
+                int expected = (int) Math.max(
+                    1L,
+                    Math.min(
+                        9999L,
+                        (long) quest.required + 1L
+                    )
+                );
 
                 QuestConfig.adjustRequired(
                     questId, 1
                 );
 
+                QuestDefinition updated =
+                    QuestConfig.get(questId);
+
+                if (updated == null
+                        || updated.required != expected) {
+
+                    player.sendMessage(
+                        Text.literal(
+                            "§cCould not save quest quantity."
+                        ),
+                        false
+                    );
+
+                    return;
+                }
+
+                player.sendMessage(
+                    Text.literal(
+                        "§aRequired quantity updated to "
+                        + updated.required + "."
+                    ),
+                    false
+                );
+
+            } else if (button == 0) {
+
+                boolean enabled = !quest.enabled;
+
+                if (!QuestConfig.setEnabled(
+                        questId, enabled)) {
+
+                    player.sendMessage(
+                        Text.literal(
+                            "§cCould not update quest status."
+                        ),
+                        false
+                    );
+
+                    return;
+                }
+
+                player.sendMessage(
+                    Text.literal(
+                        enabled
+                            ? "§aQuest enabled."
+                            : "§aQuest disabled."
+                    ),
+                    false
+                );
+
             } else {
 
-                QuestConfig.toggle(questId);
+                return;
             }
 
-            player.sendMessage(
-                Text.literal(
-                    "§aUpdated quest: §f"
-                    + questId
-                ),
-                false
-            );
+            QuestRotationStore.refresh();
 
             openAdminMenu(player);
 
@@ -868,25 +1024,26 @@ public final class QuestMenus {
             QuestDefinition created =
                 QuestConfig.createTemplateQuest();
 
-            player.sendMessage(
-                Text.literal(
-                    "§aCreated " + created.id
-                    + ". Use right-click on a quest"
-                    + " to increase its target;"
-                    + " left-click to toggle it."
-                ),
-                false
-            );
+            if (created == null) {
 
-            openAdminMenu(player);
+                player.sendMessage(
+                    Text.literal(
+                        "§cCould not create quest draft. "
+                        + "Check the server log."
+                    ),
+                    false
+                );
 
-        } else if (slot == 50) {
-
-            QuestConfig.load();
+                return;
+            }
 
             player.sendMessage(
                 Text.literal(
-                    "§aQuest configuration reloaded."
+                    "§aCreated disabled quest draft: §f"
+                    + created.id
+                    + ". Right-click to increase its "
+                    + "required amount; left-click "
+                    + "to enable it."
                 ),
                 false
             );
@@ -894,6 +1051,7 @@ public final class QuestMenus {
             openAdminMenu(player);
         }
     }
+
 
     private static void handlePlayerClick(
             ServerPlayerEntity player,
