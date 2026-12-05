@@ -82,7 +82,7 @@ QuestAdminNetworking.registerServerReceivers();
                 .requires(source -> source.hasPermissionLevel(2))
                 .executes(context -> {
                     ServerPlayerEntity player = context.getSource().getPlayerOrThrow();
-                    QuestMenus.openAdminMenu(player);
+                    QuestAdminNetworking.openAdmin(player);
                     return 1;
                 })
                 .then(literal("reload").executes(context -> {
