@@ -6,6 +6,7 @@ import com.cobbleverse.quests.config.QuestConfig;
 import com.cobbleverse.quests.data.ProgressStore;
 import com.cobbleverse.quests.data.QuestRotationStore;
 import com.cobbleverse.quests.gui.QuestMenus;
+import com.cobbleverse.quests.network.QuestJournalNetworking;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -29,24 +30,48 @@ public final class CobbleverseQuests implements ModInitializer {
     private static MinecraftServer SERVER;
     private static final Map<UUID, Double> WALK_REMAINDERS = new ConcurrentHashMap<>();
 
-    @Override
-    public void onInitialize() {
+@Override
+public void onInitialize() {
+
+    QuestJournalNetworking.registerPayloads();
+    QuestJournalNetworking.registerServerReceivers();
+
+    ServerLifecycleEvents.SERVER_STARTING.register(server -> {
         QuestConfig.load();
         QuestRotationStore.load();
         ProgressStore.load();
-        ServerLifecycleEvents.SERVER_STARTED.register(server -> { SERVER = server; ProgressStore.setServer(server); });
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> ProgressStore.save());
-        registerCommands();
-        registerCobblemonEvents();
-        registerFabricEvents();
-        LOGGER.info("Cobbleverse Quests {} initialized (server-side mode).", "0.1.0");
-    }
+        WALK_REMAINDERS.clear();
+    });
+
+    ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+        SERVER = server;
+        ProgressStore.setServer(server);
+    });
+
+    ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+        ProgressStore.save();
+    });
+
+    ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+        SERVER = null;
+        WALK_REMAINDERS.clear();
+    });
+
+    registerCommands();
+    registerCobblemonEvents();
+    registerFabricEvents();
+
+    LOGGER.info(
+        "Cobbleverse Quests {} initialized.",
+        "0.2.0"
+    );
+}
 
     private void registerCommands() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             dispatcher.register(literal("quests").executes(context -> {
                 ServerPlayerEntity player = context.getSource().getPlayerOrThrow();
-                QuestMenus.openPlayerMenu(player);
+                QuestJournalNetworking.openJournal(player);
                 return 1;
             }));
             dispatcher.register(literal("questsadmin")
