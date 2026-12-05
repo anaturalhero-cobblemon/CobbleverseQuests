@@ -105,14 +105,37 @@ public final class ProgressStore {
         if (changed) save();
     }
 
-    public static synchronized int getProgress(UUID uuid, QuestDefinition quest) {
-        PlayerProgress progress = get(uuid);
-        resetIfNeeded(progress);
-        if (quest.itemRequirements != null && !quest.itemRequirements.isEmpty()) {
-            return bucket(progress, quest.period).getOrDefault(quest.id, 0);
-        }
-        return bucket(progress, quest.period).getOrDefault(quest.id, 0);
+public static synchronized int getProgress(UUID uuid, QuestDefinition quest) {
+    PlayerProgress progress = get(uuid);
+    resetIfNeeded(progress);
+    return bucket(progress, quest.period).getOrDefault(quest.id, 0);
+}
+
+public static synchronized String getProgressSummary(UUID uuid, QuestDefinition quest) {
+    PlayerProgress progress = get(uuid);
+    resetIfNeeded(progress);
+
+    if (quest.itemRequirements == null || quest.itemRequirements.isEmpty()) {
+        return getProgress(uuid, quest) + "/" + quest.required;
     }
+
+    Map<String, Integer> turnedIn =
+        itemBucket(progress, quest.period).getOrDefault(quest.id, Map.of());
+
+    List<String> parts = new ArrayList<>();
+
+    for (com.cobbleverse.quests.config.ItemRequirement requirement : quest.itemRequirements) {
+        if (requirement == null || requirement.itemId == null) continue;
+
+        String itemId = requirement.itemId.toLowerCase(Locale.ROOT);
+        int amount = Math.max(0, requirement.amount);
+        int count = Math.min(amount, turnedIn.getOrDefault(itemId, 0));
+
+        parts.add(itemId + " " + count + "/" + amount);
+    }
+
+    return String.join(", ", parts);
+}
 
     public static synchronized boolean isComplete(UUID uuid, QuestDefinition quest) {
         PlayerProgress progress = get(uuid);
