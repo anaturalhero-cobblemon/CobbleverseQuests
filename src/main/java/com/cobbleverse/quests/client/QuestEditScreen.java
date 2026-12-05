@@ -19,11 +19,15 @@ import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.Locale;
+import java.util.List;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public final class QuestEditScreen extends Screen {
 
     private static final int W = 420;
-    private static final int H = 310;
+    private static final int H = 338;
 
     private static final int INK = 0xFF403D45;
     private static final int CREAM = 0xFFFFF8DC;
@@ -41,13 +45,16 @@ public final class QuestEditScreen extends Screen {
     private static final int DESCRIPTION_LINES = 12;
     private static final int CATEGORY_LIMIT = 64;
 
-    private static final int SAVE_Y = 269;
+    private static final int SAVE_Y = 297;
 
     private static final long REQUEST_TIMEOUT =
         5_000_000_000L;
 
     private static final long SAVE_COOLDOWN =
         600_000_000L;
+
+    private static final String CUSTOM_OPTION =
+        Character.toString(0) + "custom";
 
     private final QuestAdminScreen parent;
     private final QuestDefinition original;
@@ -57,6 +64,10 @@ public final class QuestEditScreen extends Screen {
     private EditBoxWidget descriptionField;
     private TextFieldWidget categoryField;
     private TextFieldWidget requiredField;
+
+    private QuestDropdown categoryDropdown;
+
+    private boolean customCategory = false;
 
     private String draftTitle;
     private String draftDescription;
@@ -102,6 +113,132 @@ public final class QuestEditScreen extends Screen {
             Integer.toString(quest.required);
     }
 
+    // --------------------------------------------------
+    // CATEGORY DROPDOWN
+    // --------------------------------------------------
+
+    private List<QuestDropdown.Option> categoryOptions() {
+
+        Map<String, String> categories =
+            new LinkedHashMap<>();
+
+        categories.put("catching", "Catching");
+        categories.put("battling", "Battling");
+        categories.put("exploration", "Exploration");
+        categories.put("gathering", "Gathering");
+        categories.put("retrieval", "Retrieval");
+        categories.put("general", "General");
+
+        for (String category :
+                parent.availableCategories()) {
+
+            categories.putIfAbsent(
+                category,
+                categoryLabel(category)
+            );
+        }
+
+        if (validText(
+                draftCategory,
+                CATEGORY_LIMIT,
+                false)) {
+
+            categories.putIfAbsent(
+                draftCategory,
+                categoryLabel(draftCategory)
+            );
+        }
+
+        List<QuestDropdown.Option> options =
+            new ArrayList<>();
+
+        categories.forEach(
+            (value, label) -> options.add(
+                new QuestDropdown.Option(
+                    value,
+                    label
+                )
+            )
+        );
+
+        options.add(
+            new QuestDropdown.Option(
+                CUSTOM_OPTION,
+                "Custom..."
+            )
+        );
+
+        return options;
+    }
+
+    private String categoryLabel(String value) {
+
+        return switch (safe(value)) {
+
+            case "catching" -> "Catching";
+            case "battling" -> "Battling";
+            case "exploration" -> "Exploration";
+            case "gathering" -> "Gathering";
+            case "retrieval" -> "Retrieval";
+            case "general" -> "General";
+
+            default -> safe(value);
+        };
+    }
+
+    private String selectedCategoryValue() {
+
+        return customCategory
+            ? CUSTOM_OPTION
+            : draftCategory;
+    }
+
+    private boolean dropdownExpanded() {
+
+        return categoryDropdown != null
+            && categoryDropdown.isExpanded();
+    }
+
+    private void selectCategory(
+            QuestDropdown.Option option) {
+
+        if (!fieldsEditable()) {
+
+            return;
+        }
+
+        if (CUSTOM_OPTION.equals(option.value())) {
+
+            customCategory = true;
+
+            categoryField.setText(draftCategory);
+
+            updateFieldAvailability();
+
+            setFocused(categoryField);
+
+            categoryField.setFocused(true);
+
+        } else {
+
+            customCategory = false;
+
+            draftCategory = option.value();
+
+            categoryField.setText(draftCategory);
+
+            categoryField.setFocused(false);
+
+            setFocused(null);
+
+            updateFieldAvailability();
+        }
+    }
+
+    // --------------------------------------------------
+    // TEXT AND VALIDATION HELPERS
+    // --------------------------------------------------
+
     private static String safe(String value) {
 
         return value == null ? "" : value;
@@ -142,6 +279,7 @@ public final class QuestEditScreen extends Screen {
     private boolean saveAvailable() {
 
         return fieldsEditable()
+            && !dropdownExpanded()
             && System.nanoTime() - lastSaveRequest
                 >= SAVE_COOLDOWN;
     }
@@ -159,9 +297,14 @@ public final class QuestEditScreen extends Screen {
     private int screenSize(int size) {
 
         return Math.max(
-            1, Math.round(size * scale)
+            1,
+            Math.round(size * scale)
         );
     }
+
+    // --------------------------------------------------
+    // SCREEN INITIALIZATION
+    // --------------------------------------------------
 
     @Override
     protected void init() {
@@ -200,10 +343,11 @@ public final class QuestEditScreen extends Screen {
         titleField = createField(
             "Quest title",
             16, 88, 388, 20,
-            TITLE_LIMIT, draftTitle
+            TITLE_LIMIT,
+            draftTitle
         );
 
-        // Native Minecraft multiline text editor.
+        // Native Minecraft multiline editor.
 
         descriptionField = new EditBoxWidget(
             textRenderer,
@@ -211,8 +355,12 @@ public final class QuestEditScreen extends Screen {
             screenY(126),
             screenSize(384),
             screenSize(60),
-            Text.literal("Enter quest description..."),
-            Text.literal("Quest description")
+            Text.literal(
+                "Enter quest description..."
+            ),
+            Text.literal(
+                "Quest description"
+            )
         );
 
         descriptionField.setMaxLength(
@@ -230,16 +378,28 @@ public final class QuestEditScreen extends Screen {
 
         addDrawableChild(descriptionField);
 
-        categoryField = createField(
-            "Quest category",
+        // FireRed category dropdown.
+
+        categoryDropdown = new QuestDropdown(
             16, 204, 244, 20,
-            CATEGORY_LIMIT, draftCategory
+            categoryOptions(),
+            this::selectCategory
+        );
+
+        // Only visible when Custom is selected.
+
+        categoryField = createField(
+            "Custom quest category",
+            16, 228, 244, 20,
+            CATEGORY_LIMIT,
+            draftCategory
         );
 
         requiredField = createField(
             "Required quantity",
             270, 204, 134, 20,
-            4, draftRequired
+            4,
+            draftRequired
         );
 
         requiredField.setTextPredicate(
@@ -262,7 +422,14 @@ public final class QuestEditScreen extends Screen {
 
         if (fieldsEditable()) {
 
-            setInitialFocus(titleField);
+            if (customCategory) {
+
+                setInitialFocus(categoryField);
+
+            } else {
+
+                setInitialFocus(titleField);
+            }
         }
     }
 
@@ -283,11 +450,16 @@ public final class QuestEditScreen extends Screen {
             );
 
         field.setMaxLength(maximum);
+
         field.setText(value);
 
         field.setDrawsBackground(false);
+
         field.setEditableColor(INK);
-        field.setUneditableColor(0xFF777D79);
+
+        field.setUneditableColor(
+            0xFF777D79
+        );
 
         addDrawableChild(field);
 
@@ -304,7 +476,16 @@ public final class QuestEditScreen extends Screen {
         }
 
         titleField.setEditable(editable);
-        categoryField.setEditable(editable);
+
+        categoryField.visible =
+            customCategory;
+
+        categoryField.active =
+            editable && customCategory;
+
+        categoryField.setEditable(
+            editable && customCategory
+        );
 
         requiredField.setEditable(
             editable && quantityEditable()
@@ -312,11 +493,30 @@ public final class QuestEditScreen extends Screen {
 
         descriptionField.active = editable;
 
+        if (!editable || !customCategory) {
+
+            categoryField.setFocused(false);
+        }
+
         if (!editable) {
 
+            setFocused(null);
+
+            titleField.setFocused(false);
             descriptionField.setFocused(false);
+            categoryField.setFocused(false);
+            requiredField.setFocused(false);
+
+            if (categoryDropdown != null) {
+
+                categoryDropdown.close();
+            }
         }
     }
+
+    // --------------------------------------------------
+    // UNSAVED CHANGES
+    // --------------------------------------------------
 
     private boolean dirty() {
 
@@ -332,7 +532,9 @@ public final class QuestEditScreen extends Screen {
                 safe(original.category)
             )
             || !draftRequired.equals(
-                Integer.toString(original.required)
+                Integer.toString(
+                    original.required
+                )
             );
     }
 
@@ -392,6 +594,10 @@ public final class QuestEditScreen extends Screen {
         );
     }
 
+    // --------------------------------------------------
+    // SAVE QUEST
+    // --------------------------------------------------
+
     private void saveQuest() {
 
         if (!saveAvailable()) {
@@ -420,9 +626,14 @@ public final class QuestEditScreen extends Screen {
             draftCategory.trim();
 
         if (!validText(
-                title, TITLE_LIMIT, false)) {
+                title,
+                TITLE_LIMIT,
+                false)) {
 
-            setError("Enter a valid quest title.");
+            setError(
+                "Enter a valid quest title."
+            );
+
             return;
         }
 
@@ -448,9 +659,14 @@ public final class QuestEditScreen extends Screen {
         description = description.strip();
 
         if (!validText(
-                category, CATEGORY_LIMIT, false)) {
+                category,
+                CATEGORY_LIMIT,
+                false)) {
 
-            setError("Enter a valid quest category.");
+            setError(
+                "Enter a valid quest category."
+            );
+
             return;
         }
 
@@ -464,7 +680,8 @@ public final class QuestEditScreen extends Screen {
                     draftRequired
                 );
 
-            } catch (NumberFormatException exception) {
+            } catch (
+                    NumberFormatException exception) {
 
                 setError(
                     "Required quantity must be a number."
@@ -500,7 +717,9 @@ public final class QuestEditScreen extends Screen {
             );
 
         saving = true;
+
         requestStarted = System.nanoTime();
+
         lastSaveRequest = requestStarted;
 
         statusMessage = "Saving quest...";
@@ -509,9 +728,15 @@ public final class QuestEditScreen extends Screen {
         updateFieldAvailability();
 
         ClientPlayNetworking.send(
-            QuestAdminNetworking.editPayload(request)
+            QuestAdminNetworking.editPayload(
+                request
+            )
         );
     }
+
+    // --------------------------------------------------
+    // SERVER RESPONSE HANDLING
+    // --------------------------------------------------
 
     public void applyAdminData(AdminData data) {
 
@@ -539,6 +764,7 @@ public final class QuestEditScreen extends Screen {
                 )) {
 
             returnToParent();
+
             return;
         }
 
@@ -555,10 +781,12 @@ public final class QuestEditScreen extends Screen {
                 "Quest changed. Cancel and reopen the editor."
             );
 
-        } else if (data.message() != null
+        } else if (
+                data.message() != null
                 && !data.message().isBlank()) {
 
             statusMessage = data.message();
+
             statusSuccess = data.success();
 
         } else if (wasSaving) {
@@ -583,6 +811,7 @@ public final class QuestEditScreen extends Screen {
                     >= REQUEST_TIMEOUT) {
 
             saving = false;
+
             stale = true;
 
             setError(
@@ -614,9 +843,17 @@ public final class QuestEditScreen extends Screen {
             return;
         }
 
+        if (dropdownExpanded()) {
+
+            categoryDropdown.close();
+
+            return;
+        }
+
         if (discardConfirmation) {
 
             discardConfirmation = false;
+
             updateFieldAvailability();
 
             return;
@@ -625,6 +862,7 @@ public final class QuestEditScreen extends Screen {
         if (dirty()) {
 
             discardConfirmation = true;
+
             updateFieldAvailability();
 
         } else {
@@ -632,6 +870,10 @@ public final class QuestEditScreen extends Screen {
             returnToParent();
         }
     }
+
+    // --------------------------------------------------
+    // FIRERED DRAWING HELPERS
+    // --------------------------------------------------
 
     private boolean inside(
             double mx, double my,
@@ -647,17 +889,21 @@ public final class QuestEditScreen extends Screen {
             int border, int trim, int fill) {
 
         context.fill(
-            x, y, x + w, y + h, border
+            x, y,
+            x + w, y + h,
+            border
         );
 
         context.fill(
             x + 2, y + 2,
-            x + w - 2, y + h - 2, trim
+            x + w - 2, y + h - 2,
+            trim
         );
 
         context.fill(
             x + 4, y + 4,
-            x + w - 4, y + h - 4, fill
+            x + w - 4, y + h - 4,
+            fill
         );
     }
 
@@ -669,7 +915,9 @@ public final class QuestEditScreen extends Screen {
         context.drawText(
             textRenderer,
             safe(value),
-            x, y, color, false
+            x, y,
+            color,
+            false
         );
     }
 
@@ -730,10 +978,14 @@ public final class QuestEditScreen extends Screen {
             context,
             x, y, w, h,
             INK,
-            enabled ? BLUE : 0xFF969B98,
+            enabled
+                ? BLUE
+                : 0xFF969B98,
             !enabled
                 ? DISABLED
-                : hovered ? GOLD : fill
+                : hovered
+                    ? GOLD
+                    : fill
         );
 
         centeredText(
@@ -742,7 +994,9 @@ public final class QuestEditScreen extends Screen {
             x,
             y + (h - 8) / 2,
             w,
-            enabled ? INK : 0xFF777D79
+            enabled
+                ? INK
+                : 0xFF777D79
         );
     }
 
@@ -760,8 +1014,10 @@ public final class QuestEditScreen extends Screen {
             int left = inset[row];
 
             context.fill(
-                x + left, y + row,
-                x + 16 - left, y + row + 1,
+                x + left,
+                y + row,
+                x + 16 - left,
+                y + row + 1,
                 INK
             );
 
@@ -769,11 +1025,15 @@ public final class QuestEditScreen extends Screen {
 
                 int color = row < 7
                     ? RED
-                    : row > 8 ? WHITE : INK;
+                    : row > 8
+                        ? WHITE
+                        : INK;
 
                 context.fill(
-                    x + left + 1, y + row,
-                    x + 15 - left, y + row + 1,
+                    x + left + 1,
+                    y + row,
+                    x + 15 - left,
+                    y + row + 1,
                     color
                 );
             }
@@ -781,12 +1041,14 @@ public final class QuestEditScreen extends Screen {
 
         context.fill(
             x + 5, y + 5,
-            x + 11, y + 11, INK
+            x + 11, y + 11,
+            INK
         );
 
         context.fill(
             x + 6, y + 6,
-            x + 10, y + 10, WHITE
+            x + 10, y + 10,
+            WHITE
         );
     }
 
@@ -797,15 +1059,19 @@ public final class QuestEditScreen extends Screen {
             boolean editable) {
 
         context.fill(
-            x, y, x + w, y + h,
+            x, y,
+            x + w, y + h,
             focused && editable
-                ? 0xFFB68038 : INK
+                ? 0xFFB68038
+                : INK
         );
 
         context.fill(
             x + 2, y + 2,
             x + w - 2, y + h - 2,
-            editable ? CREAM : DISABLED
+            editable
+                ? CREAM
+                : DISABLED
         );
     }
 
@@ -816,7 +1082,9 @@ public final class QuestEditScreen extends Screen {
                     .toLowerCase(Locale.ROOT)) {
 
             case "weekly" -> 0xFF91C9E6;
+
             case "event" -> 0xFFF5CA62;
+
             default -> 0xFF83C56C;
         };
     }
@@ -838,14 +1106,22 @@ public final class QuestEditScreen extends Screen {
         return INK;
     }
 
+    // --------------------------------------------------
+    // SCREEN RENDERING
+    // --------------------------------------------------
+
     @Override
     public void render(
             DrawContext context,
-            int mouseX, int mouseY,
+            int mouseX,
+            int mouseY,
             float delta) {
 
-        double mx = (mouseX - offsetX) / scale;
-        double my = (mouseY - offsetY) / scale;
+        double mx =
+            (mouseX - offsetX) / scale;
+
+        double my =
+            (mouseY - offsetY) / scale;
 
         context.getMatrices().push();
 
@@ -860,35 +1136,50 @@ public final class QuestEditScreen extends Screen {
             );
 
             panel(
-                context, 0, 0, W, H,
-                INK, DARK_RED, CREAM
+                context,
+                0, 0, W, H,
+                INK,
+                DARK_RED,
+                CREAM
             );
 
+            // FireRed header.
+
             context.fill(
-                4, 4, W - 4, 31, RED
+                4, 4,
+                W - 4, 31,
+                RED
             );
 
             for (int y = 4; y < 31; y += 7) {
 
                 context.fill(
-                    4, y, W - 4,
+                    4, y,
+                    W - 4,
                     Math.min(y + 2, 31),
                     0xFFF16E45
                 );
             }
 
-            drawPokeball(context, 11, 9);
+            drawPokeball(
+                context,
+                11, 9
+            );
 
             drawText(
                 context,
                 "EDIT QUEST",
-                34, 13, WHITE
+                34, 13,
+                WHITE
             );
+
+            // Quest period and enabled state.
 
             panel(
                 context,
                 8, 36, 404, 25,
-                INK, periodColor(),
+                INK,
+                periodColor(),
                 periodColor()
             );
 
@@ -897,28 +1188,36 @@ public final class QuestEditScreen extends Screen {
                 safe(original.period)
                     .toUpperCase(Locale.ROOT)
                     + " QUEST",
-                16, 45, INK
+                16, 45,
+                INK
             );
 
             rightText(
                 context,
                 original.enabled
-                    ? "ENABLED" : "DISABLED",
-                404, 45, INK
+                    ? "ENABLED"
+                    : "DISABLED",
+                404, 45,
+                INK
             );
+
+            // Main editing panel.
 
             panel(
                 context,
-                8, 66, 404, 197,
-                INK, BLUE, LIGHT_BLUE
+                8, 66, 404, 225,
+                INK,
+                BLUE,
+                LIGHT_BLUE
             );
 
-            // Title and character counter.
+            // Quest title.
 
             drawText(
                 context,
                 "QUEST TITLE",
-                16, 76, INK
+                16, 76,
+                INK
             );
 
             rightText(
@@ -932,16 +1231,19 @@ public final class QuestEditScreen extends Screen {
                 )
             );
 
-            // Description and live counters.
+            // Quest description.
 
             drawText(
                 context,
                 "DESCRIPTION",
-                16, 112, INK
+                16, 112,
+                INK
             );
 
             long lines =
-                descriptionLines(draftDescription);
+                descriptionLines(
+                    draftDescription
+                );
 
             String descriptionCounter =
                 draftDescription.length()
@@ -966,19 +1268,26 @@ public final class QuestEditScreen extends Screen {
                 descriptionColor
             );
 
+            // Category and quantity labels.
+
             drawText(
                 context,
                 "CATEGORY",
-                16, 192, INK
+                16, 192,
+                INK
             );
 
             drawText(
                 context,
                 "REQUIRED",
-                270, 192, INK
+                270, 192,
+                INK
             );
 
-            boolean editable = fieldsEditable();
+            boolean editable =
+                fieldsEditable();
+
+            // Title field background.
 
             fieldBackground(
                 context,
@@ -987,6 +1296,8 @@ public final class QuestEditScreen extends Screen {
                 editable
             );
 
+            // Multiline description background.
+
             fieldBackground(
                 context,
                 16, 124, 388, 64,
@@ -994,12 +1305,42 @@ public final class QuestEditScreen extends Screen {
                 editable
             );
 
-            fieldBackground(
+            // Category dropdown button.
+
+            categoryDropdown.renderButton(
                 context,
-                16, 204, 244, 20,
-                categoryField.isFocused(),
-                editable
+                textRenderer,
+                customCategory
+                    ? "Custom..."
+                    : categoryLabel(draftCategory),
+                editable,
+                mx, my
             );
+
+            // Custom category text field.
+
+            if (customCategory) {
+
+                fieldBackground(
+                    context,
+                    16, 228, 244, 20,
+                    categoryField.isFocused(),
+                    editable
+                );
+
+                rightText(
+                    context,
+                    draftCategory.length()
+                        + "/" + CATEGORY_LIMIT,
+                    404, 234,
+                    counterColor(
+                        draftCategory.length(),
+                        CATEGORY_LIMIT
+                    )
+                );
+            }
+
+            // Required quantity field.
 
             fieldBackground(
                 context,
@@ -1008,10 +1349,16 @@ public final class QuestEditScreen extends Screen {
                 editable && quantityEditable()
             );
 
+            // Quest information.
+
             drawText(
                 context,
-                trim("ID: " + original.id, 388),
-                16, 230, INK
+                trim(
+                    "ID: " + original.id,
+                    388
+                ),
+                16, 258,
+                INK
             );
 
             String objectiveInfo =
@@ -1026,31 +1373,40 @@ public final class QuestEditScreen extends Screen {
             drawText(
                 context,
                 trim(objectiveInfo, 388),
-                16, 243, INK
+                16, 271,
+                INK
             );
+
+            // Cancel button.
 
             drawButton(
                 context,
                 "CANCEL",
                 8, SAVE_Y, 198, 24,
                 CREAM,
-                !saving,
+                !saving && !dropdownExpanded(),
                 mx, my
             );
 
+            // Save button.
+
             drawButton(
                 context,
-                saving ? "SAVING..." : "SAVE QUEST",
+                saving
+                    ? "SAVING..."
+                    : "SAVE QUEST",
                 214, SAVE_Y, 198, 24,
                 GREEN,
                 saveAvailable(),
                 mx, my
             );
 
+            // Status message.
+
             drawText(
                 context,
                 trim(statusMessage, 396),
-                12, 298,
+                12, 326,
                 statusSuccess
                     ? 0xFF315D37
                     : 0xFF922E27
@@ -1061,24 +1417,75 @@ public final class QuestEditScreen extends Screen {
             context.getMatrices().pop();
         }
 
-        // Native widgets render using screen
-        // coordinates for correct input handling.
+        // Native widgets render in screen coordinates.
 
         titleField.render(
-            context, mouseX, mouseY, delta
+            context,
+            mouseX,
+            mouseY,
+            delta
         );
 
         descriptionField.render(
-            context, mouseX, mouseY, delta
+            context,
+            mouseX,
+            mouseY,
+            delta
         );
 
-        categoryField.render(
-            context, mouseX, mouseY, delta
-        );
+        if (customCategory) {
+
+            categoryField.render(
+                context,
+                mouseX,
+                mouseY,
+                delta
+            );
+        }
 
         requiredField.render(
-            context, mouseX, mouseY, delta
+            context,
+            mouseX,
+            mouseY,
+            delta
         );
+
+        // Render dropdown above native widgets.
+
+        if (dropdownExpanded()
+                && fieldsEditable()) {
+
+            context.getMatrices().push();
+
+            try {
+
+                context.getMatrices().translate(
+                    offsetX,
+                    offsetY,
+                    250
+                );
+
+                context.getMatrices().scale(
+                    scale,
+                    scale,
+                    1.0f
+                );
+
+                categoryDropdown.renderMenu(
+                    context,
+                    textRenderer,
+                    selectedCategoryValue(),
+                    mx,
+                    my
+                );
+
+            } finally {
+
+                context.getMatrices().pop();
+            }
+        }
+
+        // Render discard confirmation above everything.
 
         if (discardConfirmation) {
 
@@ -1087,15 +1494,21 @@ public final class QuestEditScreen extends Screen {
             try {
 
                 context.getMatrices().translate(
-                    offsetX, offsetY, 300
+                    offsetX,
+                    offsetY,
+                    300
                 );
 
                 context.getMatrices().scale(
-                    scale, scale, 1.0f
+                    scale,
+                    scale,
+                    1.0f
                 );
 
                 drawDiscardConfirmation(
-                    context, mx, my
+                    context,
+                    mx,
+                    my
                 );
 
             } finally {
@@ -1105,67 +1518,92 @@ public final class QuestEditScreen extends Screen {
         }
     }
 
+    // --------------------------------------------------
+    // DISCARD CONFIRMATION
+    // --------------------------------------------------
+
     private void drawDiscardConfirmation(
             DrawContext context,
-            double mx, double my) {
+            double mx,
+            double my) {
 
         context.fill(
-            4, 4, W - 4, H - 4,
+            4, 4,
+            W - 4, H - 4,
             0x88000000
         );
 
         panel(
             context,
-            55, 97, 310, 116,
-            INK, DARK_RED, CREAM
+            55, 111, 310, 116,
+            INK,
+            DARK_RED,
+            CREAM
         );
 
         context.fill(
-            59, 101, 361, 122, RED
+            59, 115,
+            361, 136,
+            RED
         );
 
         centeredText(
             context,
             "DISCARD CHANGES?",
-            59, 108, 302, WHITE
+            59, 122, 302,
+            WHITE
         );
 
         centeredText(
             context,
             "Unsaved changes will be lost.",
-            63, 136, 294, INK
+            63, 150, 294,
+            INK
         );
 
         centeredText(
             context,
             "Return to quest administration?",
-            63, 151, 294, INK
+            63, 165, 294,
+            INK
         );
 
         drawButton(
             context,
             "KEEP EDITING",
-            70, 181, 130, 22,
-            CREAM, true,
+            70, 195, 130, 22,
+            CREAM,
+            true,
             mx, my
         );
 
         drawButton(
             context,
             "DISCARD",
-            220, 181, 130, 22,
-            0xFFF3A29A, true,
+            220, 195, 130, 22,
+            0xFFF3A29A,
+            true,
             mx, my
         );
     }
 
+    // --------------------------------------------------
+    // MOUSE INPUT
+    // --------------------------------------------------
+
     @Override
     public boolean mouseClicked(
-            double mouseX, double mouseY,
+            double mouseX,
+            double mouseY,
             int button) {
 
-        double mx = (mouseX - offsetX) / scale;
-        double my = (mouseY - offsetY) / scale;
+        double mx =
+            (mouseX - offsetX) / scale;
+
+        double my =
+            (mouseY - offsetY) / scale;
+
+        // Discard confirmation takes priority.
 
         if (discardConfirmation) {
 
@@ -1173,7 +1611,7 @@ public final class QuestEditScreen extends Screen {
 
                 if (inside(
                         mx, my,
-                        70, 181, 130, 22)) {
+                        70, 195, 130, 22)) {
 
                     discardConfirmation = false;
 
@@ -1181,7 +1619,7 @@ public final class QuestEditScreen extends Screen {
 
                 } else if (inside(
                         mx, my,
-                        220, 181, 130, 22)) {
+                        220, 195, 130, 22)) {
 
                     returnToParent();
                 }
@@ -1195,6 +1633,35 @@ public final class QuestEditScreen extends Screen {
             return true;
         }
 
+        // Dropdown takes priority over other controls.
+
+        if (categoryDropdown != null
+                && categoryDropdown.mouseClicked(
+                    mx,
+                    my,
+                    button,
+                    fieldsEditable(),
+                    selectedCategoryValue()
+                )) {
+
+            if (dropdownExpanded()) {
+
+                setFocused(null);
+
+                titleField.setFocused(false);
+
+                descriptionField.setFocused(false);
+
+                categoryField.setFocused(false);
+
+                requiredField.setFocused(false);
+            }
+
+            return true;
+        }
+
+        // Save and cancel buttons.
+
         if (button == 0) {
 
             if (inside(
@@ -1202,6 +1669,7 @@ public final class QuestEditScreen extends Screen {
                     8, SAVE_Y, 198, 24)) {
 
                 close();
+
                 return true;
             }
 
@@ -1210,6 +1678,7 @@ public final class QuestEditScreen extends Screen {
                     214, SAVE_Y, 198, 24)) {
 
                 saveQuest();
+
                 return true;
             }
         }
@@ -1220,19 +1689,30 @@ public final class QuestEditScreen extends Screen {
         }
 
         return super.mouseClicked(
-            mouseX, mouseY, button
+            mouseX,
+            mouseY,
+            button
         );
     }
 
     @Override
     public boolean mouseScrolled(
-            double mouseX, double mouseY,
+            double mouseX,
+            double mouseY,
             double horizontalAmount,
             double verticalAmount) {
 
         if (saving
                 || stale
                 || discardConfirmation) {
+
+            return true;
+        }
+
+        if (categoryDropdown != null
+                && categoryDropdown.mouseScrolled(
+                    verticalAmount
+                )) {
 
             return true;
         }
@@ -1246,6 +1726,33 @@ public final class QuestEditScreen extends Screen {
     }
 
     @Override
+    public boolean mouseDragged(
+            double mouseX,
+            double mouseY,
+            int button,
+            double deltaX,
+            double deltaY) {
+
+        if (!fieldsEditable()
+                || dropdownExpanded()) {
+
+            return true;
+        }
+
+        return super.mouseDragged(
+            mouseX,
+            mouseY,
+            button,
+            deltaX,
+            deltaY
+        );
+    }
+
+    // --------------------------------------------------
+    // KEYBOARD INPUT
+    // --------------------------------------------------
+
+    @Override
     public boolean keyPressed(
             int keyCode,
             int scanCode,
@@ -1256,6 +1763,7 @@ public final class QuestEditScreen extends Screen {
             if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
 
                 discardConfirmation = false;
+
                 updateFieldAvailability();
             }
 
@@ -1267,9 +1775,20 @@ public final class QuestEditScreen extends Screen {
             return true;
         }
 
+        // Dropdown keyboard navigation.
+
+        if (categoryDropdown != null
+                && categoryDropdown.keyPressed(
+                    keyCode
+                )) {
+
+            return true;
+        }
+
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
 
             close();
+
             return true;
         }
 
@@ -1278,16 +1797,21 @@ public final class QuestEditScreen extends Screen {
             return true;
         }
 
+        // CTRL + ENTER saves the quest.
+
         if (keyCode == GLFW.GLFW_KEY_ENTER
                 && (modifiers
                     & GLFW.GLFW_MOD_CONTROL) != 0) {
 
             saveQuest();
+
             return true;
         }
 
         return super.keyPressed(
-            keyCode, scanCode, modifiers
+            keyCode,
+            scanCode,
+            modifiers
         );
     }
 
@@ -1296,12 +1820,16 @@ public final class QuestEditScreen extends Screen {
             char chr,
             int modifiers) {
 
-        if (!fieldsEditable()) {
+        if (!fieldsEditable()
+                || dropdownExpanded()) {
 
             return true;
         }
 
-        return super.charTyped(chr, modifiers);
+        return super.charTyped(
+            chr,
+            modifiers
+        );
     }
 
     @Override
