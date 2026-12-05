@@ -562,46 +562,111 @@ public final class QuestMenus {
         }
     }
 
+
     private static void addWrappedLore(
             List<Text> lore,
             String value,
             String color) {
 
-        String[] words =
-            value.trim().split("\\s+");
+        if (value == null || value.isEmpty()) {
 
-        StringBuilder line =
-            new StringBuilder();
+            return;
+        }
 
-        for (String word : words) {
+        String normalized = value
+            .replace("\r\n", "\n")
+            .replace('\r', '\n');
 
-            if (line.length() > 0
-                    && line.length()
-                        + word.length() + 1 > 42) {
+        String[] paragraphs =
+            normalized.split("\n", -1);
 
-                lore.add(
-                    Text.literal(
-                        color + line
-                    )
-                );
+        for (String paragraph : paragraphs) {
 
-                line.setLength(0);
+            if (paragraph.isBlank()) {
+
+                lore.add(Text.literal(""));
+                continue;
+            }
+
+            String[] words =
+                paragraph.trim().split("\\s+");
+
+            StringBuilder line =
+                new StringBuilder();
+
+            for (String word : words) {
+
+                if (line.length() > 0
+                        && line.length()
+                            + word.length() + 1 > 42) {
+
+                    lore.add(
+                        Text.literal(
+                            color + line
+                        )
+                    );
+
+                    line.setLength(0);
+                }
+
+                // Split unusually long words so
+                // they do not create very wide lore.
+
+                while (word.length() > 42) {
+
+                    if (line.length() > 0) {
+
+                        lore.add(
+                            Text.literal(
+                                color + line
+                            )
+                        );
+
+                        line.setLength(0);
+                    }
+
+                    int split = 42;
+
+                    if (Character.isHighSurrogate(
+                            word.charAt(split - 1))) {
+
+                        split--;
+                    }
+
+                    lore.add(
+                        Text.literal(
+                            color
+                                + word.substring(
+                                    0, split
+                                )
+                        )
+                    );
+
+                    word = word.substring(split);
+                }
+
+                if (word.isEmpty()) {
+
+                    continue;
+                }
+
+                if (line.length() > 0) {
+
+                    line.append(' ');
+                }
+
+                line.append(word);
             }
 
             if (line.length() > 0) {
-                line.append(' ');
+
+                lore.add(
+                    Text.literal(color + line)
+                );
             }
-
-            line.append(word);
-        }
-
-        if (line.length() > 0) {
-
-            lore.add(
-                Text.literal(color + line)
-            );
         }
     }
+
 
     private static void addRewardLore(
             List<Text> lore,
