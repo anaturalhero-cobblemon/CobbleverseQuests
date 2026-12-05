@@ -5,6 +5,8 @@ import com.cobbleverse.quests.network.QuestJournalNetworking.JournalPayload;
 import com.cobbleverse.quests.network.QuestJournalNetworking.ActionPayload;
 import com.cobbleverse.quests.network.QuestJournalNetworking.QuestEntry;
 import com.cobbleverse.quests.network.QuestJournalNetworking.JournalData;
+import com.cobbleverse.quests.network.QuestAdminNetworking.AdminData;
+import com.cobbleverse.quests.network.QuestAdminNetworking.AdminDataPayload;
 
 import com.google.gson.Gson;
 
@@ -55,7 +57,48 @@ public final class QuestJournalClient
                 "Cobbleverse Quests"
             )
         );
+// Receive administrative quest information.
 
+ClientPlayNetworking.registerGlobalReceiver(
+    AdminDataPayload.ID,
+    (payload, context) -> {
+
+        AdminData data;
+
+        try {
+
+            data = GSON.fromJson(
+                payload.json(),
+                AdminData.class
+            );
+
+        } catch (RuntimeException exception) {
+
+            return;
+        }
+
+        if (data == null
+                || data.quests() == null) {
+
+            return;
+        }
+
+        context.client().execute(() -> {
+
+            if (context.client().currentScreen
+                    instanceof QuestAdminScreen screen) {
+
+                screen.updateQuests(data.quests());
+
+            } else if (data.openScreen()) {
+
+                context.client().setScreen(
+                    new QuestAdminScreen(data.quests())
+                );
+            }
+        });
+    }
+);
         // Receive journal information.
 
         ClientPlayNetworking.registerGlobalReceiver(
