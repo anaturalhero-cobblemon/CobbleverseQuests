@@ -530,8 +530,21 @@ public final class QuestAdminNetworking {
             || "event".equals(period);
     }
 
+
     private static boolean isActive(
             String questId) {
+
+        // Protect selected daily and weekly quests,
+        // including quests that have been disabled.
+
+        if (QuestRotationStore
+                .isSelectedInCurrentRotation(questId)) {
+
+            return true;
+        }
+
+        // Preserve existing active quest protection,
+        // including scheduled and permanent events.
 
         return QuestRotationStore.active()
             .stream()
@@ -539,6 +552,7 @@ public final class QuestAdminNetworking {
                 q -> questId.equals(q.id)
             );
     }
+
 
     // --------------------------------------------------
     // PLAYER PROGRESS PROTECTION
