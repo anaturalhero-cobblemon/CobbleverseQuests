@@ -1,34 +1,51 @@
+
 package com.cobbleverse.quests.network;
 
 import com.cobbleverse.quests.config.QuestDefinition;
 import com.cobbleverse.quests.data.ProgressStore;
 import com.cobbleverse.quests.data.QuestRotationStore;
+import com.cobbleverse.quests.data.QuestSchedule;
 import com.cobbleverse.quests.gui.QuestMenus;
 import com.google.gson.Gson;
+
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodec;
 import net.minecraft.network.codec.PacketCodecs;
 import net.minecraft.network.packet.CustomPayload;
 import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.registry.Registries;
 import net.minecraft.util.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class QuestJournalNetworking {
 
     private static final Gson GSON = new Gson();
 
+    private static final long REQUEST_INTERVAL_NS =
+        250_000_000L;
+
+    private static final Map<UUID, Long> LAST_REQUEST =
+        new ConcurrentHashMap<>();
+
     private QuestJournalNetworking() {}
+
+    // Server-to-client journal packet.
 
     public record JournalPayload(String json)
             implements CustomPayload {
 
         public static final Id<JournalPayload> ID =
             new Id<>(Identifier.of(
-                "cobbleversequests", "journal"));
+                "cobbleversequests", "journal_v2"));
 
         public static final
             PacketCodec<RegistryByteBuf, JournalPayload> CODEC =
@@ -44,12 +61,24 @@ public final class QuestJournalNetworking {
         }
     }
 
-    public record ActionPayload(String action, String questId)
+    // Client-to-server action packet.
+
+    public record ActionPayload(
+            String action,
+            String questId,
+            String rotationToken)
             implements CustomPayload {
+
+        public ActionPayload(
+                String action, String questId) {
+
+            this(action, questId, "");
+        }
 
         public static final Id<ActionPayload> ID =
             new Id<>(Identifier.of(
-                "cobbleversequests", "journal_action"));
+                "cobbleversequests",
+                "journal_action_v2"));
 
         public static final
             PacketCodec<RegistryByteBuf, ActionPayload> CODEC =
@@ -58,6 +87,8 @@ public final class QuestJournalNetworking {
                     ActionPayload::action,
                     PacketCodecs.STRING,
                     ActionPayload::questId,
+                    PacketCodecs.STRING,
+                    ActionPayload::rotationToken,
                     ActionPayload::new
                 );
 
@@ -66,6 +97,14 @@ public final class QuestJournalNetworking {
             return ID;
         }
     }
+
+    // Safe reward information.
+    // Administrative commands are never sent to clients.
+
+    public record RewardEntry(
+        String itemId,
+        int amount
+    ) {}
 
     public record QuestEntry(
         String id,
@@ -79,7 +118,18 @@ public final class QuestJournalNetworking {
         boolean complete,
         boolean claimed,
         boolean retrieval,
-        List<String> rewards
+        List<RewardEntry> rewards,
+        boolean additionalRewards,
+        long expiresAt,
+        String rotationToken
+    ) {}
+
+    public record JournalData(
+        long serverTime,
+        long dailyReset,
+        long weeklyReset,
+        boolean openScreen,
+        List<QuestEntry> quests
     ) {}
 
     public static void registerPayloads() {
@@ -95,28 +145,82 @@ public final class QuestJournalNetworking {
         );
     }
 
+    private static boolean allowRequest(UUID uuid) {
+
+        long now = System.nanoTime();
+
+        boolean[] allowed = {false};
+
+        LAST_REQUEST.compute(uuid, (id, previous) -> {
+
+            if (previous == null
+                    || now - previous
+                        >= REQUEST_INTERVAL_NS) {
+
+                allowed[0] = true;
+                return now;
+            }
+
+            return previous;
+        });
+
+        return allowed[0];
+    }
+
     public static void registerServerReceivers() {
+
+        ServerPlayConnectionEvents.DISCONNECT.register(
+            (handler, server) ->
+                LAST_REQUEST.remove(
+                    handler.player.getUuid()
+                )
+        );
 
         ServerPlayNetworking.registerGlobalReceiver(
             ActionPayload.ID,
             (payload, context) -> {
 
-                ServerPlayerEntity player = context.player();
+                ServerPlayerEntity player =
+                    context.player();
+
+                String action = payload.action();
+
+                if (!"open".equals(action)
+                        && !"refresh".equals(action)
+                        && !"claim".equals(action)
+                        && !"turn_in".equals(action)) {
+
+                    return;
+                }
+
+                if (payload.questId().length() > 256
+                        || payload.rotationToken()
+                            .length() > 256) {
+
+                    return;
+                }
+
+                if (!allowRequest(player.getUuid())) {
+                    return;
+                }
 
                 context.server().execute(() -> {
 
                     if (!ServerPlayNetworking.canSend(
                             player, JournalPayload.ID)) {
+
                         return;
                     }
 
-                    if ("refresh".equals(payload.action())) {
-                        sendJournal(player);
+                    if ("open".equals(action)) {
+
+                        sendJournal(player, true);
                         return;
                     }
 
-                    if (!"claim".equals(payload.action())
-                        && !"turn_in".equals(payload.action())) {
+                    if ("refresh".equals(action)) {
+
+                        sendJournal(player, false);
                         return;
                     }
 
@@ -124,26 +228,136 @@ public final class QuestJournalNetworking {
                         QuestRotationStore.active()
                             .stream()
                             .filter(q ->
-                                q.id.equals(payload.questId()))
+                                q.id.equals(
+                                    payload.questId()))
                             .findFirst()
                             .orElse(null);
 
                     if (quest == null) {
-                        sendJournal(player);
+
+                        sendJournal(player, false);
                         return;
                     }
 
-                    if ("claim".equals(payload.action())) {
-                        ProgressStore.claim(player, quest);
+                    long now = QuestSchedule.now();
+
+                    String expectedToken =
+                        rotationToken(quest, now);
+
+                    if (!expectedToken.equals(
+                            payload.rotationToken())) {
+
+                        sendJournal(player, false);
+                        return;
                     }
 
-                    if ("turn_in".equals(payload.action())) {
-                        ProgressStore.turnInItems(player, quest);
+                    if ("event".equalsIgnoreCase(
+                            quest.period)
+                            && !QuestSchedule.isEventActive(
+                                quest, now)) {
+
+                        sendJournal(player, false);
+                        return;
                     }
 
-                    sendJournal(player);
+                    if ("claim".equals(action)) {
+
+                        ProgressStore.claim(
+                            player, quest
+                        );
+
+                    } else if ("turn_in".equals(action)) {
+
+                        ProgressStore.turnInItems(
+                            player, quest
+                        );
+                    }
+
+                    sendJournal(player, false);
                 });
             }
+        );
+    }
+
+    private static String rotationToken(
+            QuestDefinition quest, long now) {
+
+        long expiration =
+            QuestSchedule.expiration(quest, now);
+
+        long start = 0L;
+
+        if ("event".equalsIgnoreCase(quest.period)) {
+
+            start = QuestSchedule.eventStart(quest);
+        }
+
+        return quest.period
+            + ":" + start
+            + ":" + expiration;
+    }
+
+    // Extract only simple item rewards.
+    // Other reward commands remain private.
+
+    private static RewardEntry parseReward(String raw) {
+
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+
+        String command = raw.trim();
+
+        if (command.startsWith("/")) {
+
+            command = command.substring(1);
+        }
+
+        String[] parts = command.split("\\s+");
+
+        if (parts.length < 3 || parts.length > 4) {
+            return null;
+        }
+
+        if (!"give".equals(parts[0])
+                && !"minecraft:give".equals(parts[0])) {
+
+            return null;
+        }
+
+        if (!"{player}".equals(parts[1])) {
+            return null;
+        }
+
+        Identifier itemId =
+            Identifier.tryParse(parts[2]);
+
+        if (itemId == null
+                || !Registries.ITEM.containsId(itemId)) {
+
+            return null;
+        }
+
+        int amount = 1;
+
+        if (parts.length == 4) {
+
+            try {
+
+                amount = Integer.parseInt(parts[3]);
+
+            } catch (NumberFormatException exception) {
+
+                return null;
+            }
+        }
+
+        if (amount <= 0) {
+            return null;
+        }
+
+        return new RewardEntry(
+            itemId.toString(), amount
         );
     }
 
@@ -153,7 +367,7 @@ public final class QuestJournalNetworking {
         if (ServerPlayNetworking.canSend(
                 player, JournalPayload.ID)) {
 
-            sendJournal(player);
+            sendJournal(player, true);
 
         } else {
 
@@ -164,15 +378,48 @@ public final class QuestJournalNetworking {
     public static void sendJournal(
             ServerPlayerEntity player) {
 
+        sendJournal(player, true);
+    }
+
+    public static void sendJournal(
+            ServerPlayerEntity player,
+            boolean openScreen) {
+
         if (!ServerPlayNetworking.canSend(
                 player, JournalPayload.ID)) {
+
             return;
         }
+
+        long now = QuestSchedule.now();
 
         List<QuestEntry> entries = new ArrayList<>();
 
         for (QuestDefinition quest :
                 QuestRotationStore.active()) {
+
+            List<RewardEntry> rewards =
+                new ArrayList<>();
+
+            boolean additionalRewards = false;
+
+            if (quest.rewardCommands != null) {
+
+                for (String raw : quest.rewardCommands) {
+
+                    RewardEntry reward =
+                        parseReward(raw);
+
+                    if (reward != null) {
+
+                        rewards.add(reward);
+
+                    } else {
+
+                        additionalRewards = true;
+                    }
+                }
+            }
 
             entries.add(new QuestEntry(
                 quest.id,
@@ -180,26 +427,45 @@ public final class QuestJournalNetworking {
                 quest.description,
                 quest.period,
                 quest.objective,
+
                 ProgressStore.getProgress(
                     player.getUuid(), quest),
+
                 quest.required,
+
                 ProgressStore.getProgressSummary(
                     player.getUuid(), quest),
+
                 ProgressStore.isComplete(
                     player.getUuid(), quest),
+
                 ProgressStore.isClaimed(
                     player.getUuid(), quest),
+
                 quest.itemRequirements != null
                     && !quest.itemRequirements.isEmpty(),
-                quest.rewardCommands == null
-                    ? List.of()
-                    : List.copyOf(quest.rewardCommands)
+
+                List.copyOf(rewards),
+
+                additionalRewards,
+
+                QuestSchedule.expiration(quest, now),
+
+                rotationToken(quest, now)
             ));
         }
 
+        JournalData data = new JournalData(
+            now,
+            QuestSchedule.nextDailyReset(now),
+            QuestSchedule.nextWeeklyReset(now),
+            openScreen,
+            List.copyOf(entries)
+        );
+
         ServerPlayNetworking.send(
             player,
-            new JournalPayload(GSON.toJson(entries))
+            new JournalPayload(GSON.toJson(data))
         );
     }
 }
