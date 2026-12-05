@@ -20,8 +20,8 @@ import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.WeekFields;
-import java.time.ZoneOffset;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -66,7 +66,7 @@ public final class ProgressStore {
         PlayerProgress progress = get(player.getUuid());
         resetIfNeeded(progress);
         boolean changed = false;
-        for (QuestDefinition quest : QuestConfig.enabled()) {
+        for (QuestDefinition quest : QuestRotationStore.active()) {
             if (!quest.objective.equalsIgnoreCase(objective)) continue;
             if (quest.conditions != null && !quest.conditions.isEmpty()) continue;
             if (!quest.target.equals("*") && !quest.target.equalsIgnoreCase(target)) continue;
@@ -89,7 +89,7 @@ public final class ProgressStore {
         PlayerProgress progress = get(player.getUuid());
         resetIfNeeded(progress);
         boolean changed = false;
-        for (QuestDefinition quest : QuestConfig.enabled()) {
+        for (QuestDefinition quest : QuestRotationStore.active()) {
             if (!quest.objective.equalsIgnoreCase(objective)) continue;
             if (quest.conditions == null || quest.conditions.isEmpty()) continue;
             if (!QuestMatcher.matchesPokemon(quest, speciesId, types)) continue;
@@ -105,37 +105,14 @@ public final class ProgressStore {
         if (changed) save();
     }
 
-public static synchronized int getProgress(UUID uuid, QuestDefinition quest) {
-    PlayerProgress progress = get(uuid);
-    resetIfNeeded(progress);
-    return bucket(progress, quest.period).getOrDefault(quest.id, 0);
-}
-
-public static synchronized String getProgressSummary(UUID uuid, QuestDefinition quest) {
-    PlayerProgress progress = get(uuid);
-    resetIfNeeded(progress);
-
-    if (quest.itemRequirements == null || quest.itemRequirements.isEmpty()) {
-        return getProgress(uuid, quest) + "/" + quest.required;
+    public static synchronized int getProgress(UUID uuid, QuestDefinition quest) {
+        PlayerProgress progress = get(uuid);
+        resetIfNeeded(progress);
+        if (quest.itemRequirements != null && !quest.itemRequirements.isEmpty()) {
+            return bucket(progress, quest.period).getOrDefault(quest.id, 0);
+        }
+        return bucket(progress, quest.period).getOrDefault(quest.id, 0);
     }
-
-    Map<String, Integer> turnedIn =
-        itemBucket(progress, quest.period).getOrDefault(quest.id, Map.of());
-
-    List<String> parts = new ArrayList<>();
-
-    for (com.cobbleverse.quests.config.ItemRequirement requirement : quest.itemRequirements) {
-        if (requirement == null || requirement.itemId == null) continue;
-
-        String itemId = requirement.itemId.toLowerCase(Locale.ROOT);
-        int amount = Math.max(0, requirement.amount);
-        int count = Math.min(amount, turnedIn.getOrDefault(itemId, 0));
-
-        parts.add(itemId + " " + count + "/" + amount);
-    }
-
-    return String.join(", ", parts);
-}
 
     public static synchronized boolean isComplete(UUID uuid, QuestDefinition quest) {
         PlayerProgress progress = get(uuid);
@@ -252,8 +229,9 @@ public static synchronized String getProgressSummary(UUID uuid, QuestDefinition 
     private static Set<String> claimed(PlayerProgress p, String period) { return "weekly".equalsIgnoreCase(period) ? p.weeklyClaimed : p.dailyClaimed; }
 
     private static void resetIfNeeded(PlayerProgress p) {
-        String today = LocalDate.now(ZoneOffset.UTC).toString();
-        LocalDate now = LocalDate.now(ZoneOffset.UTC);
+        ZoneId resetZone = ZoneId.of("America/Los_Angeles");
+        LocalDate now = LocalDate.now(resetZone);
+        String today = now.toString();
         WeekFields wf = WeekFields.ISO;
         String thisWeek = now.get(wf.weekBasedYear()) + "-W" + now.get(wf.weekOfWeekBasedYear());
         if (!today.equals(p.dailyStamp)) { p.daily.clear(); p.dailyClaimed.clear(); p.dailyItemTurnIns.clear(); p.dailyStamp = today; }
@@ -272,7 +250,7 @@ public static synchronized String getProgressSummary(UUID uuid, QuestDefinition 
     }
 
     private static final class PlayerProgress {
-        String dailyStamp = LocalDate.now(ZoneOffset.UTC).toString();
+        String dailyStamp = LocalDate.now(ZoneId.of("America/Los_Angeles")).toString();
         String weeklyStamp = "";
         Map<String, Integer> daily = new HashMap<>();
         Map<String, Integer> weekly = new HashMap<>();
