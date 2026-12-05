@@ -88,7 +88,7 @@ ClientPlayNetworking.registerGlobalReceiver(
             if (context.client().currentScreen
                     instanceof QuestAdminScreen screen) {
 
-                screen.updateQuests(data.quests());
+                screen.applyAdminData(data);
 
             } else if (data.openScreen()) {
 
