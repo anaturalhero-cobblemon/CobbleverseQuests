@@ -10,10 +10,14 @@ public final class QuestDefinition {
     public String title = "New Quest";
     public String description = "Complete this challenge.";
     public String category = "daily";
-    public String objective = "catch_any";
-    public String target = "*";
+public String objective = "catch_any";
+public String target = "*";
 
-    public String matchMode = "ANY";
+// Battle objective settings.
+public String winCondition = "TOTAL";
+public String trainerDisplayName = "";
+
+public String matchMode = "ANY";
 
     public List<QuestCondition> conditions =
         new ArrayList<>();
