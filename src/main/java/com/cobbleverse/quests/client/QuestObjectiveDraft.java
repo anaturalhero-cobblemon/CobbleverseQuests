@@ -39,20 +39,20 @@ public final class QuestObjectiveDraft {
             "catch_any"
         ),
 
-        BATTLE(
-            "Win Pokemon battles",
-            "battle_win"
-        ),
+BATTLE(
+    "Pokemon battles",
+    "battle_win"
+),
 
-        BATTLE_WILD(
-            "Win wild Pokemon battles",
-            "battle_wild"
-        ),
+BATTLE_WILD(
+    "Wild Pokemon battles",
+    "battle_wild"
+),
 
-        BATTLE_TRAINER(
-            "Win trainer battles",
-            "battle_trainer"
-        ),
+BATTLE_TRAINER(
+    "Trainer battles",
+    "battle_trainer"
+),
 
         WALK(
             "Travel on foot",
