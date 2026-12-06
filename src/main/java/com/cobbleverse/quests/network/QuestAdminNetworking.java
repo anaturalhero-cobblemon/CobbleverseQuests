@@ -1326,8 +1326,7 @@ public final class QuestAdminNetworking {
             false,
             selectedQuestId,
             message,
-            success,
-            QuestRotationStore.active().stream().map(q -> q.id).toList()
+            success
         );
     }
 
