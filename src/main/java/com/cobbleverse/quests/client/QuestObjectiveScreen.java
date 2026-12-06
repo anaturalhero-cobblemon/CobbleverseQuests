@@ -65,7 +65,7 @@ private TextFieldWidget trainerNameField;
         offsetY=(float)(Math.round((height-H*scale)/2*ratio)/ratio);
         clampScroll();
         if(draft==null)return;
-// Six choices fit in the existing upward-opening dropdown.
+// Objective dropdown automatically chooses its opening direction.
 dropdown=new QuestDropdown(16,90,316,22,List.of(
     new QuestDropdown.Option("CATCH","Catch Pokemon"),
     new QuestDropdown.Option("BATTLE","Pokemon battles"),
@@ -387,17 +387,19 @@ private void button(DrawContext c,String s,int x,int y,int w,int h,boolean enabl
                             .toList()
                     )+".");
 
-            case BATTLE_TRAINER ->
-                "Win "+n
-                +("CONSECUTIVE".equals(draft.getWinCondition())
-                    ?" consecutive":"")
-                +" battles against "
-                +("*".equals(draft.getTrainerTarget())
-                    ?"any trainer"
-                    :!draft.getTrainerDisplayName().isBlank()
-                        ?draft.getTrainerDisplayName()
-                        :draft.getTrainerTarget())
-                +".";
+case BATTLE_TRAINER ->
+    "Win "+n
+    +("CONSECUTIVE".equals(draft.getWinCondition())
+        ?" consecutive":"")
+    +" battles against "
+    +("*".equals(draft.getTrainerTarget())
+        ?"any trainer"
+        :draft.getTrainerTarget().isBlank()
+            ?"[trainer ID required]"
+            :!draft.getTrainerDisplayName().isBlank()
+                ?draft.getTrainerDisplayName().trim()
+                :draft.getTrainerTarget())
+    +".";
 
             case WALK -> "Travel "+n+" blocks on foot.";
             case BREAK -> "Break "+n+" blocks.";
@@ -784,12 +786,15 @@ if (quantity != null && quantity.visible) {
     quantity.render(c, mouseX, mouseY, delta);
 }
 
-if(trainerIdField!=null&&trainerIdField.visible){
-    trainerIdField.render(c,mouseX,mouseY,delta);
-}
+if(dropdown==null||!dropdown.isExpanded()){
 
-if(trainerNameField!=null&&trainerNameField.visible){
-    trainerNameField.render(c,mouseX,mouseY,delta);
+    if(trainerIdField!=null&&trainerIdField.visible){
+        trainerIdField.render(c,mouseX,mouseY,delta);
+    }
+
+    if(trainerNameField!=null&&trainerNameField.visible){
+        trainerNameField.render(c,mouseX,mouseY,delta);
+    }
 }
     }
 private void match(DrawContext c,String title,int x,String mode,double mx,double my){
@@ -951,7 +956,9 @@ if(!quantityHit&&!trainerIdHit&&!trainerNameHit){
         return true;
 }
 
-if(stale)return true;
+if(stale&&key!=GLFW.GLFW_KEY_ESCAPE){
+    return true;
+}
         return super.keyPressed(key,scan,modifiers);
     }
     @Override public boolean charTyped(char chr,int modifiers){if(saving||stale||modal!=Modal.NONE||(dropdown!=null&&dropdown.isExpanded()))return true;return super.charTyped(chr,modifiers);}
