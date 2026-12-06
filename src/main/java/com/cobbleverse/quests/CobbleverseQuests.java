@@ -157,6 +157,108 @@ CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, event -> {
                 }
             }));
         });
+        
+        // TEMPORARY 8B BATTLE DIAGNOSTIC
+        CobblemonEvents.BATTLE_VICTORY.subscribe(Priority.NORMAL, event -> {
+            if (SERVER == null) return;
+
+            try {
+                Object battle = event.getBattle();
+
+                LOGGER.info("[CQ-BATTLE] ===== BATTLE RESULT =====");
+
+                LOGGER.info(
+                    "[CQ-BATTLE] Capture={}",
+                    event.getWasWildCapture()
+                );
+
+                for (String method : new String[]{
+                        "isPvW", "isPvN", "isPvP", "getForfeitedBy"}) {
+                    try {
+                        Object result = battle.getClass()
+                            .getMethod(method)
+                            .invoke(battle);
+
+                        LOGGER.info(
+                            "[CQ-BATTLE] {}={}",
+                            method,
+                            result
+                        );
+                    } catch (ReflectiveOperationException ex) {
+                        LOGGER.warn(
+                            "[CQ-BATTLE] {} unavailable: {}",
+                            method,
+                            ex.toString()
+                        );
+                    }
+                }
+
+                for (var winner : event.getWinners()) {
+                    LOGGER.info(
+                        "[CQ-BATTLE] Winner actor={} players={}",
+                        winner.getClass().getName(),
+                        winner.getPlayerUUIDs()
+                    );
+                }
+
+                for (var loser : event.getLosers()) {
+                    LOGGER.info(
+                        "[CQ-BATTLE] Loser actor={} players={}",
+                        loser.getClass().getName(),
+                        loser.getPlayerUUIDs()
+                    );
+
+                    try {
+                        Object entity = loser.getClass()
+                            .getMethod("getEntity")
+                            .invoke(loser);
+
+                        if (entity == null) {
+                            LOGGER.info(
+                                "[CQ-BATTLE] Loser entity is null"
+                            );
+                            continue;
+                        }
+
+                        LOGGER.info(
+                            "[CQ-BATTLE] Loser entity={}",
+                            entity.getClass().getName()
+                        );
+
+                        try {
+                            Object trainerId = entity.getClass()
+                                .getMethod("getTrainerId")
+                                .invoke(entity);
+
+                            LOGGER.info(
+                                "[CQ-BATTLE] Trainer ID={}",
+                                trainerId
+                            );
+                        } catch (ReflectiveOperationException ex) {
+                            LOGGER.info(
+                                "[CQ-BATTLE] No accessible trainer ID: {}",
+                                ex.toString()
+                            );
+                        }
+
+                    } catch (ReflectiveOperationException ex) {
+                        LOGGER.info(
+                            "[CQ-BATTLE] No accessible loser entity: {}",
+                            ex.toString()
+                        );
+                    }
+                }
+
+                LOGGER.info("[CQ-BATTLE] ===== END RESULT =====");
+
+            } catch (Exception | LinkageError ex) {
+                LOGGER.warn(
+                    "[CQ-BATTLE] Diagnostic failed",
+                    ex
+                );
+            }
+        });
+
     }
 
     private void registerFabricEvents() {
