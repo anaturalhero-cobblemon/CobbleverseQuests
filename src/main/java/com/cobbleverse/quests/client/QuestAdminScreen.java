@@ -1039,8 +1039,8 @@ drawText(
 
 drawButton(
     context,
-    "EDIT",
-    ACTION_X, ACTION_Y,
+"EDIT / O",
+ACTION_X, ACTION_Y,
     ACTION_W, ACTION_H,
     CREAM,
     available,
@@ -1452,11 +1452,30 @@ drawButton(
                 return true;
             }
 
-            case GLFW.GLFW_KEY_R -> {
+case GLFW.GLFW_KEY_O -> {
 
-                requestRefresh();
-                return true;
-            }
+    QuestDefinition quest = selectedQuest();
+
+    if (quest != null
+            && mutationsAvailable()
+            && client != null) {
+
+        client.setScreen(
+            new QuestObjectiveScreen(
+                this,
+                quest
+            )
+        );
+    }
+
+    return true;
+}
+
+case GLFW.GLFW_KEY_R -> {
+
+    requestRefresh();
+    return true;
+}
         }
 
         return super.keyPressed(
