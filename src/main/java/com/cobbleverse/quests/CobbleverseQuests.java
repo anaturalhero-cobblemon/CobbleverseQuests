@@ -149,7 +149,7 @@ private static void debugTrainerRegistry(
 
     try {
         Class<?> rctClass = Class.forName(
-            "com.gitlab.srcmc.rctmod.RCTMod"
+            "com.gitlab.srcmc.rctmod.api.RCTMod"
         );
 
         Object instance = rctClass
@@ -207,6 +207,84 @@ private static void debugTrainerRegistry(
             ex
         );
     }
+
+// Inspect the TBCS trainer registry.
+
+try {
+    Class<?> tbcsClass = Class.forName(
+        "com.gitlab.srcmc.tbcs.api.TBCS"
+    );
+
+    Object tbcs = tbcsClass
+        .getMethod("getInstance")
+        .invoke(null);
+
+    Object registry = tbcsClass
+        .getMethod("getTrainerRegistry")
+        .invoke(tbcs);
+
+    LOGGER.info(
+        "[TrainerRegistryDebug] TBCS Registry={}",
+        registry.getClass().getName()
+    );
+
+    Object ids = registry.getClass()
+        .getMethod("getIds")
+        .invoke(registry);
+
+    if (ids instanceof java.util.Set<?> registeredIds) {
+
+        LOGGER.info(
+            "[TrainerRegistryDebug] TBCS Registered count={}",
+            registeredIds.size()
+        );
+
+        registeredIds.stream()
+            .map(String::valueOf)
+            .sorted()
+            .limit(50)
+            .forEach(id -> LOGGER.info(
+                "[TrainerRegistryDebug] TBCS Registered ID={}",
+                id
+            ));
+    }
+
+    var lookup = registry.getClass()
+        .getMethod("getById", String.class);
+
+    for (String id : java.util.List.of(
+            "roy",
+            "tbcs:roy",
+            "rctmod:roy",
+            "kanto_brock",
+            "nonexistent_quest_test_trainer")) {
+
+        Object registeredTrainer = lookup.invoke(
+            registry, id
+        );
+
+        LOGGER.info(
+            "[TrainerRegistryDebug] TBCS ID={} Registered={}",
+            id,
+            registeredTrainer != null
+        );
+
+        if (registeredTrainer != null) {
+
+            LOGGER.info(
+                "[TrainerRegistryDebug] TBCS Trainer class={}",
+                registeredTrainer.getClass().getName()
+            );
+        }
+    }
+
+} catch (Exception | LinkageError ex) {
+
+    LOGGER.warn(
+        "[TrainerRegistryDebug] TBCS lookup unavailable",
+        ex
+    );
+}
 
     // Inspect the world's custom trainer directory.
 
@@ -415,6 +493,66 @@ for (var actor : actors) {
         Object entity = actor.getClass()
             .getMethod("getEntity")
             .invoke(actor);
+
+// TEMPORARY TBCS BATTLE IDENTITY DIAGNOSTICS
+
+if (entity instanceof net.minecraft.entity.LivingEntity livingEntity) {
+
+    try {
+        Class<?> tbcsClass = Class.forName(
+            "com.gitlab.srcmc.tbcs.api.TBCS"
+        );
+
+        Object tbcs = tbcsClass
+            .getMethod("getInstance")
+            .invoke(null);
+
+        Object registry = tbcsClass
+            .getMethod("getTrainerRegistry")
+            .invoke(tbcs);
+
+        Object registeredId = registry.getClass()
+            .getMethod(
+                "getId",
+                net.minecraft.entity.LivingEntity.class
+            )
+            .invoke(registry, livingEntity);
+
+        LOGGER.info(
+            "[TrainerDebug] TBCS Entity Registry ID={}",
+            registeredId
+        );
+
+        LOGGER.info(
+            "[TrainerDebug] Entity UUID={} Name={}",
+            livingEntity.getUuid(),
+            livingEntity.getName().getString()
+        );
+
+        if (registeredId instanceof String id
+                && !id.isBlank()) {
+
+            Object registeredTrainer = registry.getClass()
+                .getMethod("getById", String.class)
+                .invoke(registry, id);
+
+            LOGGER.info(
+                "[TrainerDebug] TBCS Resolved ID={} Registered={}",
+                id,
+                registeredTrainer != null
+            );
+        }
+
+    } catch (Exception | LinkageError ex) {
+
+        LOGGER.warn(
+            "[TrainerDebug] TBCS entity lookup unavailable",
+            ex
+        );
+    }
+}
+
+// END TEMPORARY TBCS BATTLE IDENTITY DIAGNOSTICS
 
         LOGGER.info(
             "[TrainerDebug] Entity={}",
