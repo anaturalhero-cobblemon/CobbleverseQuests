@@ -70,7 +70,7 @@ public final class QuestJournalScreen extends Screen {
     private static final int ACTION_H = 21;
 
     private static final int REWARD_X = 23;
-    private static final int REWARD_Y = 268;
+    private static final int REWARD_Y = 267;
     private static final int REWARD_WIDTH = 77;
     private static final int REWARDS_PER_PAGE = 4;
 
@@ -1038,7 +1038,7 @@ public final class QuestJournalScreen extends Screen {
                 String summary = quest.progressSummary();
                 drawText(context,QuestUiStyle.fit(textRenderer,summary == null ? "" : summary,250),23,235,INK);
                 drawProgress(context,quest,280,235,115);
-                panel(context,16,253,388,37,BLUE,0xFFC5E5F3,CREAM);
+                panel(context,16,253,388,40,BLUE,0xFFC5E5F3,CREAM);
                 drawRewards(context, quest, mx, my);
 
                 String progress =
