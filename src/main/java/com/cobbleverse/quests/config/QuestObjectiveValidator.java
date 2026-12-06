@@ -551,30 +551,34 @@ private static final Set<String> OBJECTIVES =
         boolean hasConditions =
             !conditions.isEmpty();
 
-        // Conditional catches use catch_species
-        // with a wildcard target.
+
+        // Catching and wild battle objectives
+        // can use Pokemon condition groups.
 
         if (hasConditions) {
 
             if (!"catch_species".equals(
-                    normalizedObjective)) {
+                    normalizedObjective)
+                    && !"battle_wild".equals(
+                        normalizedObjective)) {
 
                 return failure(
-                    "Conditions require a "
-                        + "conditional catching objective."
+                    "Conditions require a catching "
+                        + "or wild battle objective."
                 );
             }
 
             if (!"*".equals(target)) {
 
                 return failure(
-                    "Conditional catching quests "
+                    "Conditional Pokemon objectives "
                         + "must use a wildcard target."
                 );
             }
 
             return success();
         }
+
 
         // Objectives without condition groups.
 
