@@ -31,20 +31,27 @@ public final class QuestRotationStore {
     private static final Random RANDOM = new Random();
 
     private static RotationState state = new RotationState();
+    private static boolean ready;
 
     private QuestRotationStore() {}
 
     public static synchronized void load() {
+        ready = false;
         try {
+            state = new RotationState();
             Files.createDirectories(FILE.getParent());
             if (Files.exists(FILE)) {
                 try (Reader reader = Files.newBufferedReader(FILE)) {
                     RotationState loaded = GSON.fromJson(reader, RotationState.class);
-                    if (loaded != null) state = loaded;
+                    if (loaded == null) throw new IllegalStateException("Empty rotation file");
+                    state = loaded;
                 }
             }
             if (state.dailyIds == null) state.dailyIds = new ArrayList<>();
             if (state.weeklyIds == null) state.weeklyIds = new ArrayList<>();
+            if (state.dailyHistory == null) state.dailyHistory = new ArrayList<>();
+            if (state.weeklyHistory == null) state.weeklyHistory = new ArrayList<>();
+            ready = true;
             refresh();
         } catch (Exception exception) {
             CobbleverseQuests.LOGGER.error("Could not load quest rotation state.", exception);
@@ -53,6 +60,7 @@ public final class QuestRotationStore {
 
     /** Re-check the date keys; selections only change when their reset boundary passes. */
     public static synchronized void refresh() {
+        if (!ready || !QuestConfig.isReady()) return;
         LocalDate today = LocalDate.now(RESET_ZONE);
         LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         String dailyKey = today.toString();
@@ -61,15 +69,27 @@ public final class QuestRotationStore {
 
         if (!dailyKey.equals(state.dailyKey)) {
             state.dailyIds = choose("daily");
+            state.dailyHistory = new ArrayList<>(state.dailyIds);
             state.dailyKey = dailyKey;
             changed = true;
         }
         if (!weeklyKey.equals(state.weeklyKey)) {
             state.weeklyIds = choose("weekly");
+            state.weeklyHistory = new ArrayList<>(state.weeklyIds);
             state.weeklyKey = weeklyKey;
             changed = true;
         }
+        if (QuestConfig.isReady()) {
+            changed |= pruneDisabled(state.dailyIds, state.dailyHistory);
+            changed |= pruneDisabled(state.weeklyIds, state.weeklyHistory);
+        }
         if (changed) save();
+    }
+
+    private static boolean pruneDisabled(List<String> ids, List<String> history) {
+        boolean changed = false;
+        for (String id : ids) if (!history.contains(id)) { history.add(id); changed = true; }
+        return ids.removeIf(id -> { QuestDefinition q = QuestConfig.get(id); return q == null || !q.enabled; }) || changed;
     }
 
     private static List<String> choose(String period) {
@@ -82,7 +102,7 @@ public final class QuestRotationStore {
         }
 
         List<String> selected = new ArrayList<>();
-        while (!pool.isEmpty() && selected.size() < 5) {
+        while (!pool.isEmpty() && selected.size() < ("weekly".equals(period) ? 10 : 5)) {
             long totalWeight = 0;
             for (QuestDefinition quest : pool) {
                 totalWeight += Math.max(0, quest.selectionWeight);
@@ -120,7 +140,7 @@ public final class QuestRotationStore {
 
         // Fail closed for invalid quest IDs.
 
-        if (questId == null || questId.isBlank()) {
+        if (!ready || questId == null || questId.isBlank()) {
 
             return true;
         }
@@ -140,18 +160,20 @@ public final class QuestRotationStore {
         }
 
         return state.dailyIds.contains(questId)
-            || state.weeklyIds.contains(questId);
+            || state.weeklyIds.contains(questId)
+            || state.dailyHistory.contains(questId)
+            || state.weeklyHistory.contains(questId);
     }
 
 
     public static synchronized List<QuestDefinition> daily() {
         refresh();
-        return resolve(state.dailyIds);
+        return ready ? resolve(state.dailyIds) : List.of();
     }
 
     public static synchronized List<QuestDefinition> weekly() {
         refresh();
-        return resolve(state.weeklyIds);
+        return ready ? resolve(state.weeklyIds) : List.of();
     }
 
     public static synchronized List<QuestDefinition> events() {
@@ -186,18 +208,47 @@ public static synchronized List<QuestDefinition> active() {
         return List.copyOf(result);
     }
 
-    public static synchronized void save() {
+    public static synchronized boolean forceActivate(QuestDefinition quest) {
+        refresh();
+        if (!ready || !QuestConfig.isReady() || quest == null || !quest.enabled) return false;
+        boolean daily = "daily".equals(quest.period);
+        if (!daily && !"weekly".equals(quest.period)) return false;
+        List<String> ids = daily ? state.dailyIds : state.weeklyIds;
+        List<String> history = daily ? state.dailyHistory : state.weeklyHistory;
+        if (resolve(ids).size() >= (daily ? 6 : 10) || resolve(ids).stream().anyMatch(q -> q.id.equals(quest.id))) return false;
+        List<String> old = new ArrayList<>(ids);
+        List<String> oldHistory = new ArrayList<>(history);
+        for (String id : old) if (!history.contains(id)) history.add(id);
+        ids.removeIf(id -> { QuestDefinition q = QuestConfig.get(id); return q == null || !q.enabled; });
+        ids.add(quest.id);
+        if (!history.contains(quest.id)) history.add(quest.id);
+        if (persist()) return true;
+        ids.clear(); ids.addAll(old);
+        history.clear(); history.addAll(oldHistory);
+        return false;
+    }
+
+    public static synchronized void save() { if (ready && !persist()) ready = false; }
+
+    private static boolean persist() {
         try {
             Files.createDirectories(FILE.getParent());
-            try (Writer writer = Files.newBufferedWriter(FILE)) {
-                GSON.toJson(state, writer);
-            }
+            Path temp = Files.createTempFile(FILE.getParent(), "rotation", ".tmp");
+            try {
+                try (Writer writer = Files.newBufferedWriter(temp)) { GSON.toJson(state, writer); }
+                try { Files.move(temp, FILE, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
+                catch (java.nio.file.AtomicMoveNotSupportedException e) { Files.move(temp, FILE, java.nio.file.StandardCopyOption.REPLACE_EXISTING); }
+            } finally { Files.deleteIfExists(temp); }
+            return true;
         } catch (Exception exception) {
             CobbleverseQuests.LOGGER.error("Could not save quest rotation state.", exception);
+            return false;
         }
     }
 
     private static final class RotationState {
+        List<String> dailyHistory = new ArrayList<>();
+        List<String> weeklyHistory = new ArrayList<>();
         String dailyKey = "";
         String weeklyKey = "";
         List<String> dailyIds = new ArrayList<>();
