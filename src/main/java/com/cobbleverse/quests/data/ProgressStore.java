@@ -300,6 +300,10 @@ public final class ProgressStore {
             progress.weeklyItemTurnIns
         );
 
+        validateItemMap(
+            progress.eventItemTurnIns
+        );
+
         boolean hasDailyRecords =
             !progress.daily.isEmpty()
             || !progress.dailyClaimed.isEmpty()
