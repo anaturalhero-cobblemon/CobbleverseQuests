@@ -132,6 +132,37 @@ private void button(DrawContext c,String s,int x,int y,int w,int h,boolean enabl
 
     center(c,fit(s,w-8),x+w/2,y+(h-8)/2,enabled?INK:MUTED);
 }
+
+    private void trainerModeButton(
+        DrawContext c,
+        String label,
+        boolean specific,
+        int x,
+        int y,
+        int w,
+        int h) {
+
+    boolean selected =
+        specific == !"*".equals(
+            draft.getTrainerTarget()
+        );
+
+    int fill = !editable()
+        ? DISABLED
+        : selected ? GOLD : LIGHT_BLUE;
+
+    borderedPanel(
+        c,x,y,w,h,
+        QuestUiStyle.shade(fill,0.65f),
+        QuestUiStyle.shade(fill,1.15f),
+        fill
+    );
+
+    center(
+        c,label,x+w/2,y+(h-8)/2,
+        editable()?INK:MUTED
+    );
+}
     private void winModeButton(
         DrawContext c,
         String label,
@@ -396,6 +427,58 @@ if(catching()){
                 }
                 c.fill(436,LIST_Y+3,441,LIST_Y+97,DISABLED);
                 if(maxScroll()>0){int h=94*VISIBLE/draft.getGroupCount();int y=LIST_Y+3+(94-h)*scroll/maxScroll();c.fill(436,y,441,y+h,BLUE);}
+}else if(draft.isTrainerBattle()){
+
+    trainerModeButton(
+        c,"ANY TRAINER",false,
+        16,134,210,20
+    );
+
+    trainerModeButton(
+        c,"SPECIFIC TRAINER",true,
+        234,134,210,20
+    );
+
+    borderedPanel(
+        c,16,158,428,126,
+        BLUE,0xFFC5E5F3,0xFFFFFFFF
+    );
+
+    if("*".equals(draft.getTrainerTarget())){
+
+        center(
+            c,
+            "ANY TRAINER QUALIFIES",
+            230,200,BLUE
+        );
+
+        center(
+            c,
+            "Victories against any NPC trainer count.",
+            230,218,INK
+        );
+
+    }else{
+
+        center(
+            c,
+            "SPECIFIC TRAINER",
+            230,190,BLUE
+        );
+
+        center(
+            c,
+            "Trainer ID: "+draft.getTrainerTarget(),
+            230,208,INK
+        );
+
+        center(
+            c,
+            "Trainer input fields coming next.",
+            230,226,MUTED
+        );
+    }
+
 }else{
 
     borderedPanel(
@@ -476,7 +559,7 @@ if(catching()){
         mx,my
     );
 
-}else{
+}else if(!draft.isTrainerBattle()){
 
     button(
         c,"+ ADD CONDITION GROUP",
@@ -582,6 +665,26 @@ if(draft!=null&&hit(mx,my,124,346,118,22)){show(Modal.PREVIEW);return true;}
     if(hit(mx,my,234,116,210,16)){
         clearInputFocus();
         report(draft.setWinCondition("CONSECUTIVE"));
+        return true;
+    }
+}
+            if(editable()&&draft.isTrainerBattle()){
+
+    if(hit(mx,my,16,134,210,20)){
+
+        clearInputFocus();
+        report(draft.setTrainerTarget("*"));
+        return true;
+    }
+
+    if(hit(mx,my,234,134,210,20)){
+
+        clearInputFocus();
+
+        if("*".equals(draft.getTrainerTarget())){
+            report(draft.setTrainerTarget(""));
+        }
+
         return true;
     }
 }
