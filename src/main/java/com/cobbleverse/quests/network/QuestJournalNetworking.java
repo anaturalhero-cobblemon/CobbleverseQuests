@@ -129,7 +129,7 @@ public final class QuestJournalNetworking {
         long dailyReset,
         long weeklyReset,
         boolean openScreen,
-        List<QuestEntry> quests
+        List<QuestEntry> quests, com.cobbleverse.quests.config.JournalTitles titles
     ) {}
 
     public static void registerPayloads() {
@@ -476,7 +476,7 @@ public final class QuestJournalNetworking {
             QuestSchedule.nextDailyReset(now),
             QuestSchedule.nextWeeklyReset(now),
             openScreen,
-            List.copyOf(entries)
+            List.copyOf(entries), com.cobbleverse.quests.config.JournalTitles.current()
         );
 
         ServerPlayNetworking.send(

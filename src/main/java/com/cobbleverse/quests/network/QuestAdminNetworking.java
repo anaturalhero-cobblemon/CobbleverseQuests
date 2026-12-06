@@ -12,6 +12,8 @@ import com.cobbleverse.quests.gui.QuestMenus;
 
 import com.google.gson.Gson;
 import com.cobbleverse.quests.config.ItemRequirement;
+import com.cobbleverse.quests.config.JournalTitles;
+import com.cobbleverse.quests.data.QuestSchedule;
 import net.minecraft.registry.Registries;
 import net.minecraft.item.Items;
 
@@ -140,7 +142,7 @@ public final class QuestAdminNetworking {
         String selectedQuestId,
         String message,
         boolean success,
-        List<String> activeIds
+        List<String> activeIds, JournalTitles titles
     ) {}
 
     public record BasicEdit(
@@ -158,6 +160,8 @@ public final class QuestAdminNetworking {
         int required
     ) {}
 
+    public record SettingsEdit(String start, String end, int weight, JournalTitles titles) {}
+
     public record AdminEditRequest(
         String action,
         String questId,
@@ -165,8 +169,11 @@ public final class QuestAdminNetworking {
         String expectedRevision,
         BasicEdit edit,
         ObjectiveEdit objectiveEdit,
-        List<ItemRequirement> items
+        List<ItemRequirement> items, SettingsEdit settings
     ) {
+        public AdminEditRequest(String action, String questId, String period, String expectedRevision, BasicEdit edit, ObjectiveEdit objectiveEdit, List<ItemRequirement> items) {
+            this(action, questId, period, expectedRevision, edit, objectiveEdit, items, null);
+        }
         public AdminEditRequest(String action, String questId, String period, String expectedRevision, BasicEdit edit, ObjectiveEdit objectiveEdit) {
             this(action, questId, period, expectedRevision, edit, objectiveEdit, null);
         }
@@ -630,6 +637,12 @@ public final class QuestAdminNetworking {
         }
 
         String action = request.action();
+        if ("save_titles".equals(action)) {
+            if (!GSON.toJson(JournalTitles.current()).equals(request.expectedRevision()) || request.settings() == null || !JournalTitles.save(request.settings().titles())) {
+                sendResult(player, false, "", "Invalid or stale journal titles, or save failed."); return;
+            }
+            completeChange(player, action, "", "Journal titles saved."); return;
+        }
 
         // Create a disabled quest draft.
 
@@ -685,7 +698,8 @@ public final class QuestAdminNetworking {
                 && !"save_objective".equals(action)
                 && !"save_items".equals(action)
                 && !"save_rewards".equals(action)
-                && !"force_activate".equals(action)) {
+                && !"force_activate".equals(action)
+                && !"save_schedule".equals(action) && !"save_weight".equals(action)) {
 
             sendResult(
                 player,
@@ -746,6 +760,7 @@ public final class QuestAdminNetworking {
         }
 
         switch (action) {
+            case "save_schedule", "save_weight" -> saveSettings(player, original, request.settings(), action);
             case "force_activate" -> {
                 if (QuestRotationStore.forceActivate(original)) completeChange(player, action, id, "Quest activated.");
                 else sendResult(player, false, id, "Cannot activate: no free slot, already active, disabled, or save failed.");
@@ -1242,6 +1257,25 @@ public final class QuestAdminNetworking {
         try { return parts.length == 3 || Integer.parseInt(parts[3]) > 0; } catch (NumberFormatException e) { return false; }
     }
 
+    private static void saveSettings(ServerPlayerEntity player, QuestDefinition original, SettingsEdit edit, String action) {
+        String id = original.id;
+        if (edit == null) { sendResult(player,false,id,"Missing settings."); return; }
+        QuestDefinition updated = GSON.fromJson(GSON.toJson(original), QuestDefinition.class);
+        if ("save_weight".equals(action)) {
+            if (!("daily".equals(original.period) || "weekly".equals(original.period)) || edit.weight() < 0 || edit.weight() > 10000) { sendResult(player,false,id,"Weight must be 0-10000 for daily or weekly quests."); return; }
+            updated.selectionWeight = edit.weight();
+        } else {
+            if (!"event".equals(original.period) || original.enabled || isActive(id)) { sendResult(player,false,id,"Disable the event before editing its schedule."); return; }
+            if (!checkProgressProtection(player,id)) return;
+            if (edit.start() == null || edit.end() == null || edit.start().length()>32 || edit.end().length()>32) { sendResult(player,false,id,"Invalid dates."); return; }
+            updated.eventStart=edit.start().trim(); updated.eventEnd=edit.end().trim();
+            try { if (QuestSchedule.eventEnd(updated) <= QuestSchedule.eventStart(updated)) throw new IllegalArgumentException(); }
+            catch (RuntimeException e) { sendResult(player,false,id,"Use valid Pacific dates; end must follow start."); return; }
+        }
+        if (!QuestConfig.replaceQuest(id,updated)) { sendResult(player,false,id,"Could not save settings."); return; }
+        completeChange(player,action,id,"Quest settings saved.");
+    }
+
     private static void saveItems(ServerPlayerEntity player, QuestDefinition original, List<ItemRequirement> items, boolean rewards) {
         String id = original.id;
         if (original.enabled || isActive(id)) { sendResult(player, false, id, "Disable quest and wait for rotation expiry before editing."); return; }
@@ -1397,7 +1431,7 @@ public final class QuestAdminNetworking {
             selectedQuestId,
             message,
             success,
-            QuestRotationStore.active().stream().map(q -> q.id).toList()
+            QuestRotationStore.active().stream().map(q -> q.id).toList(), JournalTitles.current()
         );
 
         String json = GSON.toJson(data);
