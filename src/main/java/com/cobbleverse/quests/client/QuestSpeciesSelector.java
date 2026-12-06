@@ -677,13 +677,14 @@ public final class QuestSpeciesSelector extends Screen {
 
         context.getMatrices().pop();
 
-        super.render(
-            context,
-            mouseX,
-            mouseY,
-            delta
-        );
-    }
+if (searchField != null && searchField.visible) {
+    searchField.render(
+        context,
+        mouseX,
+        mouseY,
+        delta
+    );
+}
 
     // --------------------------------------------------
     // HEADER
