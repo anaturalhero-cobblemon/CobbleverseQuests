@@ -740,6 +740,61 @@ public static Result validate(
         trainerSource
     );
 }
+
+    // --------------------------------------------------
+// SERVER-SIDE TRAINER REGISTRY VALIDATION
+// --------------------------------------------------
+
+public static Result validateRegisteredTrainer(
+        String objective,
+        String target,
+        String trainerSource) {
+
+    Result structural = validateTrainerSource(
+        objective,
+        target,
+        trainerSource
+    );
+
+    if (!structural.valid()) {
+        return structural;
+    }
+
+    if (!"battle_trainer".equals(normalize(objective))
+            || "*".equals(target)) {
+
+        return success();
+    }
+
+    if (!isValidTrainerId(target)) {
+
+        return failure(
+            "Enter a valid trainer ID."
+        );
+    }
+
+    QuestTrainerRegistry.Lookup lookup =
+        QuestTrainerRegistry.lookup(
+            trainerSource,
+            target
+        );
+
+    return switch (lookup) {
+
+        case FOUND -> success();
+
+        case NOT_FOUND -> failure(
+            "Unknown trainer ID: " + target
+                + " (" + trainerSource + ")."
+        );
+
+        case UNAVAILABLE -> failure(
+            "Trainer registry unavailable. "
+                + "Check installed trainer mods "
+                + "or try again later."
+        );
+    };
+}
     // --------------------------------------------------
     // SERVER-SIDE SPECIES REGISTRY VALIDATION
     // --------------------------------------------------
