@@ -25,6 +25,10 @@ public final class QuestObjectiveValidator {
 
     public static final int MAX_SPECIES_ID_LENGTH = 96;
 
+public static final int MAX_TRAINER_ID_LENGTH = 96;
+
+public static final int MAX_TRAINER_NAME_LENGTH = 64;
+
     public static final List<String> POKEMON_TYPES =
         List.of(
             "normal",
@@ -50,16 +54,18 @@ public final class QuestObjectiveValidator {
     private static final Set<String> TYPE_SET =
         Set.copyOf(POKEMON_TYPES);
 
-    private static final Set<String> OBJECTIVES =
-        Set.of(
-            "catch_any",
-            "catch_species",
-            "catch_type",
-            "battle_win",
-            "walk_blocks",
-            "block_break",
-            "retrieval"
-        );
+private static final Set<String> OBJECTIVES =
+    Set.of(
+        "catch_any",
+        "catch_species",
+        "catch_type",
+        "battle_win",
+        "battle_wild",
+        "battle_trainer",
+        "walk_blocks",
+        "block_break",
+        "retrieval"
+    );
 
     private QuestObjectiveValidator() {}
 
@@ -126,6 +132,123 @@ public final class QuestObjectiveValidator {
             normalize(objective)
         );
     }
+
+    public static boolean isBattleObjective(
+            String objective) {
+
+        String value = normalize(objective);
+
+        return "battle_win".equals(value)
+            || "battle_wild".equals(value)
+            || "battle_trainer".equals(value);
+    }
+
+    public static boolean isValidWinCondition(
+            String value) {
+
+        return "TOTAL".equals(value)
+            || "CONSECUTIVE".equals(value);
+    }
+
+    public static boolean isValidTrainerId(
+            String value) {
+
+        return cleanText(
+                value,
+                MAX_TRAINER_ID_LENGTH)
+            && value.matches(
+                "[a-zA-Z0-9_./:-]+"
+            );
+    }
+
+    public static boolean isValidTrainerDisplayName(
+            String value) {
+
+        return value != null
+            && (value.isEmpty()
+                || cleanText(
+                    value,
+                    MAX_TRAINER_NAME_LENGTH
+                ));
+    }
+
+    public static Result validateBattleSettings(
+            String objective,
+            String target,
+            String winCondition,
+            String trainerDisplayName) {
+
+        if (!isValidWinCondition(winCondition)) {
+
+            return failure(
+                "Invalid battle win condition."
+            );
+        }
+
+        if (!isValidTrainerDisplayName(
+                trainerDisplayName)) {
+
+            return failure(
+                "Invalid trainer display name."
+            );
+        }
+
+        if (!isBattleObjective(objective)) {
+
+            if (!"TOTAL".equals(winCondition)
+                    || !trainerDisplayName.isEmpty()) {
+
+                return failure(
+                    "Battle settings require "
+                        + "a battle objective."
+                );
+            }
+
+            return success();
+        }
+
+        if ("battle_trainer".equals(
+                normalize(objective))) {
+
+            if ("*".equals(target)) {
+
+                if (!trainerDisplayName.isEmpty()) {
+
+                    return failure(
+                        "A display name requires "
+                            + "a specific trainer."
+                    );
+                }
+
+            } else if (!isValidTrainerId(target)) {
+
+                return failure(
+                    "Enter a valid trainer ID."
+                );
+            }
+
+        } else {
+
+            if (!"*".equals(target)) {
+
+                return failure(
+                    "This battle objective requires "
+                        + "a wildcard target."
+                );
+            }
+
+            if (!trainerDisplayName.isEmpty()) {
+
+                return failure(
+                    "A display name requires "
+                        + "a specific trainer."
+                );
+            }
+        }
+
+        return success();
+    }
+
 
     public static boolean isCatchingObjective(
             String objective) {
@@ -482,8 +605,22 @@ public final class QuestObjectiveValidator {
                 yield success();
             }
 
-            case "catch_any",
-                 "battle_win",
+case "battle_trainer" -> {
+
+    if (!"*".equals(target)
+            && !isValidTrainerId(target)) {
+
+        yield failure(
+            "Enter a valid trainer ID."
+        );
+    }
+
+    yield success();
+}
+
+case "catch_any",
+     "battle_win",
+     "battle_wild",
                  "walk_blocks",
                  "block_break",
                  "retrieval" -> {
@@ -504,6 +641,37 @@ public final class QuestObjectiveValidator {
             );
         };
     }
+
+    public static Result validate(
+            String objective,
+            String target,
+            String matchMode,
+            List<QuestCondition> conditions,
+            int required,
+            String winCondition,
+            String trainerDisplayName) {
+
+        Result structural = validate(
+            objective,
+            target,
+            matchMode,
+            conditions,
+            required
+        );
+
+        if (!structural.valid()) {
+
+            return structural;
+        }
+
+        return validateBattleSettings(
+            objective,
+            target,
+            winCondition,
+            trainerDisplayName
+        );
+    }
+
 
     // --------------------------------------------------
     // SERVER-SIDE SPECIES REGISTRY VALIDATION
