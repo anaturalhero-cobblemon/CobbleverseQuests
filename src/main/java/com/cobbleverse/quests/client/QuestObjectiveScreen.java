@@ -76,7 +76,7 @@ public final class QuestObjectiveScreen extends Screen {
             quantity.setText(draft.getRequiredText());
             quantity.setTextPredicate(v->v.matches("[0-9]{0,4}"));
             quantity.setDrawsBackground(false);
-            quantity.setEditableColor(INK);
+            quantity.setEditableColor(0xFFFFFFFF);
             quantity.setChangedListener(v->report(draft.setRequiredText(v)));
             addDrawableChild(quantity);
         } else quantity=null;
@@ -135,16 +135,84 @@ public final class QuestObjectiveScreen extends Screen {
         double mx=(mouseX-offsetX)/scale,my=(mouseY-offsetY)/scale;
         clampScroll();
         c.getMatrices().push();c.getMatrices().translate(offsetX,offsetY,0);c.getMatrices().scale(scale,scale,1);
-        panel(c,0,0,W,H,CREAM);c.fill(4,4,456,42,DARK_RED);c.fill(6,6,454,40,RED);
-        center(c,"EDIT QUEST OBJECTIVE",230,12,CREAM);center(c,"QUEST ADMINISTRATION",230,27,GOLD);
-        text(c,"EDITING QUEST",16,48,BLUE);text(c,fit(questTitle,428),16,62,INK);
+panel(c,0,0,W,H,CREAM);
+
+// Striped red header.
+c.fill(4,4,456,42,RED);
+
+for(int y=4;y<42;y+=7){
+    c.fill(4,y,456,Math.min(y+2,42),0xFFF16E45);
+}
+
+// Pixel-style Pokeball.
+c.fill(14,14,24,32,INK);
+c.fill(10,18,28,28,INK);
+c.fill(12,16,26,30,INK);
+
+c.fill(14,16,24,22,RED);
+c.fill(12,18,26,22,RED);
+
+c.fill(12,24,26,28,WHITE);
+c.fill(14,28,24,30,WHITE);
+
+c.fill(16,20,22,26,INK);
+c.fill(18,22,20,24,WHITE);
+
+c.drawText(
+    textRenderer,
+    Text.literal("EDIT QUEST OBJECTIVE")
+        .formatted(net.minecraft.util.Formatting.BOLD),
+    34,19,0xFFFFFFFF,false
+);
+
+// Quest information panel.
+c.fill(12,46,448,74,BLUE);
+c.fill(14,48,446,72,0xFFC5E5F3);
+c.fill(16,50,444,70,BLUE);
+
+c.drawText(
+    textRenderer,
+    Text.literal(fit(questTitle,230))
+        .formatted(net.minecraft.util.Formatting.BOLD),
+    20,57,0xFFFFFFFF,false
+);
+
+if(draft!=null){
+    right(
+        c,
+        fit(draft.getPeriod()+" | "+
+            (draft.wasOriginallyEnabled()?"ENABLED":"DISABLED"),180),
+        440,57,0xFFFFFFFF
+    );
+
+    c.drawText(
+        textRenderer,
+        Text.literal("OBJECTIVE")
+            .formatted(net.minecraft.util.Formatting.BOLD),
+        16,78,INK,false
+    );
+
+    c.drawText(
+        textRenderer,
+        Text.literal("REQUIRED")
+            .formatted(net.minecraft.util.Formatting.BOLD),
+        344,78,INK,false
+    );
         if(draft!=null){
             right(c,fit(draft.getPeriod()+" | "+(draft.wasOriginallyEnabled()?"ENABLED":"DISABLED"),210),444,48,BLUE);
             text(c,"OBJECTIVE",16,78,INK);text(c,"REQUIRED",344,78,INK);
             dropdown.renderButton(c,textRenderer,draft.getObjective().getLabel(),editable(),mx,my);
-            panel(c,344,90,100,22,editable()?WHITE:DISABLED);
-            if(quantity==null)text(c,fit(draft.getRequiredText(),84),352,97,INK);
-            text(c,"CONDITION GROUPS",16,120,INK);
+panel(c,344,90,100,22,editable()?0xFF000000:DISABLED);
+
+if(quantity==null)
+    text(c,fit(draft.getRequiredText(),84),352,97,INK);
+
+c.drawText(
+    textRenderer,
+    Text.literal("CONDITION GROUPS")
+        .formatted(net.minecraft.util.Formatting.BOLD),
+    16,120,INK,false
+);
             if(catching()){
                 right(c,draft.getGroupCount()+"/"+QuestObjectiveValidator.MAX_GROUPS+" groups | "+draft.getTotalValues()+"/"+QuestObjectiveValidator.MAX_TOTAL_VALUES+" values",444,120,BLUE);
                 match(c,"ANY (OR)",16,"ANY",mx,my);match(c,"ALL (AND)",234,"ALL",mx,my);
