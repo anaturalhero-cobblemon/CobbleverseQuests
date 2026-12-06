@@ -608,25 +608,13 @@ public final class ProgressStore {
                 : QuestRotationStore.active()
         ) {
 
-            if (!quest.objective.equalsIgnoreCase(
-                    objective)) {
+            if (!QuestMatcher.matchesCapture(
+        quest,
+        speciesId,
+        types)) {
 
-                continue;
-            }
-
-            if (quest.conditions == null
-                    || quest.conditions.isEmpty()) {
-
-                continue;
-            }
-
-            if (!QuestMatcher.matchesPokemon(
-                    quest,
-                    speciesId,
-                    types)) {
-
-                continue;
-            }
+    continue;
+}
 
             Map<String, Integer> bucket =
                 bucket(
