@@ -795,7 +795,7 @@ public final class QuestJournalScreen extends Screen {
 
             drawText(
                 context,
-                "QUEST JOURNAL",
+                textRenderer.trimToWidth(QuestJournalClient.titles().journal(), 338),
                 34, 13, WHITE
             );
 
@@ -842,7 +842,7 @@ public final class QuestJournalScreen extends Screen {
 
                 centeredText(
                     context,
-                    TABS[i],
+                    textRenderer.trimToWidth(QuestJournalClient.titles().tab(i), tabWidth - 12),
                     x, 42, tabWidth - 2, INK
                 );
 
@@ -858,8 +858,7 @@ public final class QuestJournalScreen extends Screen {
 
             drawText(
                 context,
-                TABS[tab].toUpperCase(Locale.ROOT)
-                    + " QUESTS",
+                textRenderer.trimToWidth(QuestJournalClient.titles().tab(tab).toUpperCase(Locale.ROOT) + " QUESTS", 180),
                 12, 61, TAB_BORDERS[tab]
             );
 

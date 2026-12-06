@@ -41,6 +41,8 @@ public final class QuestJournalClient
     private static long weeklyReset = 0L;
 
     private static int refreshTicks = 0;
+    private static com.cobbleverse.quests.config.JournalTitles titles = com.cobbleverse.quests.config.JournalTitles.DEFAULT;
+    public static com.cobbleverse.quests.config.JournalTitles titles() { return titles; }
 
     private static final int REFRESH_INTERVAL = 40;
 
@@ -91,7 +93,9 @@ ClientPlayNetworking.registerGlobalReceiver(
 
 context.client().execute(() -> {
 
-if (context.client().currentScreen instanceof QuestItemEditor itemEditor) {
+if (context.client().currentScreen instanceof QuestSettingsScreen settings) {
+    settings.applyAdminData(data);
+} else if (context.client().currentScreen instanceof QuestItemEditor itemEditor) {
     itemEditor.applyAdminData(data);
 } else if (context.client().currentScreen
         instanceof QuestObjectiveScreen objectiveEditor) {
@@ -152,6 +156,7 @@ if (context.client().currentScreen instanceof QuestItemEditor itemEditor) {
                     serverTime = data.serverTime();
                     receivedAt = System.nanoTime();
 
+                    titles = data.titles() != null && data.titles().valid() ? data.titles() : com.cobbleverse.quests.config.JournalTitles.DEFAULT;
                     dailyReset = data.dailyReset();
                     weeklyReset = data.weeklyReset();
 
@@ -184,6 +189,7 @@ if (context.client().currentScreen instanceof QuestItemEditor itemEditor) {
                 weeklyReset = 0L;
 
                 refreshTicks = 0;
+                titles = com.cobbleverse.quests.config.JournalTitles.DEFAULT;
             }
         );
 

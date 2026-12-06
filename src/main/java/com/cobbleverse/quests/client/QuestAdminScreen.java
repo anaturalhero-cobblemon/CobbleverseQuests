@@ -22,7 +22,8 @@ import java.util.Locale;
 public final class QuestAdminScreen extends Screen {
 
     private static final int W = 420;
-    private static final int H = 294;
+    private static final int H = 318;
+    private com.cobbleverse.quests.config.JournalTitles titles = com.cobbleverse.quests.config.JournalTitles.DEFAULT;
 
     private static final int INK = 0xFF403D45;
     private static final int CREAM = 0xFFFFF8DC;
@@ -154,6 +155,7 @@ public void requireRefresh() {
 }
     
     public void applyAdminData(AdminData data) {
+        if (data.titles() != null && data.titles().valid()) titles = data.titles();
 
         activeIds = data.activeIds() == null ? List.of() : List.copyOf(data.activeIds());
         updateQuests(data.quests());
@@ -1089,10 +1091,13 @@ ACTION_X, ACTION_Y,
         drawButton(context,"ITEMS",114,248,94,20,CREAM,available,mx,my);
         drawButton(context,"REWARDS",212,248,94,20,CREAM,available,mx,my);
         drawButton(context,"FORCE ACTIVE",310,248,94,20,GOLD,available && quest.enabled && !activeIds.contains(quest.id) && !"event".equals(quest.period),mx,my);
+        drawButton(context,"SCHEDULE",16,272,124,20,CREAM,available && "event".equals(quest.period),mx,my);
+        drawButton(context,"WEIGHT",148,272,124,20,CREAM,available && !"event".equals(quest.period),mx,my);
+        drawButton(context,"JOURNAL TITLES",280,272,124,20,GOLD,mutationsAvailable(),mx,my);
         drawText(
             context,
             trim(statusMessage, 380),
-            16, 273,
+            16, 297,
             statusSuccess
                 ? 0xFF315D37
                 : 0xFF922E27
@@ -1307,6 +1312,14 @@ ACTION_X, ACTION_Y,
 
         QuestDefinition quest = selectedQuest();
 
+        if (inside(mx,my,16,272,388,20)) {
+            if (mutationsAvailable() && client != null) {
+                if (mx >= 280) client.setScreen(new QuestSettingsScreen(this,null,"save_titles",titles));
+                else if (quest != null && mx < 140 && "event".equals(quest.period)) client.setScreen(new QuestSettingsScreen(this,quest,"save_schedule",titles));
+                else if (quest != null && mx >= 148 && mx < 272 && !"event".equals(quest.period)) client.setScreen(new QuestSettingsScreen(this,quest,"save_weight",titles));
+            }
+            return true;
+        }
         if (inside(mx,my,16,248,388,20)) {
             if (quest != null && mutationsAvailable() && client != null) {
                 int i = (int)(mx-16)/98;
