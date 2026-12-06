@@ -34,6 +34,54 @@ public record TrainerEntry(
 // TRAINER CATALOG HELPERS
 // --------------------------------------------------
 
+private static String resolveTrainerName(
+        Object trainer,
+        String fallback) {
+
+    if (trainer == null) {
+        return fallback;
+    }
+
+    String[] methods = {
+        "getName",
+        "name",
+        "getDisplayName",
+        "displayName"
+    };
+
+    for (String method : methods) {
+
+        try {
+
+            Object value = trainer.getClass()
+                .getMethod(method)
+                .invoke(trainer);
+
+            String name = null;
+
+            if (value instanceof String text) {
+
+                name = text;
+
+            } else if (
+                value instanceof net.minecraft.text.Text text
+            ) {
+
+                name = text.getString();
+            }
+
+            if (name != null && !name.isBlank()) {
+                return name;
+            }
+
+        } catch (Exception | LinkageError ignored) {
+            // Try the next supported name accessor.
+        }
+    }
+
+    return fallback;
+}
+
 private static List<TrainerEntry> prepareCatalog(
         List<TrainerEntry> entries) {
 
@@ -170,13 +218,16 @@ public static List<TrainerEntry> getRCTCatalog() {
                     return;
                 }
 
-                entries.add(
-                    new TrainerEntry(
-                        id,
-                        id,
-                        "RCT"
-                    )
-                );
+entries.add(
+    new TrainerEntry(
+        id,
+        resolveTrainerName(
+            entry.getValue(),
+            id
+        ),
+        "RCT"
+    )
+);
             });
         }
 
@@ -300,13 +351,25 @@ public static List<TrainerEntry> getTBCSCatalog() {
                 continue;
             }
 
-            entries.add(
-                new TrainerEntry(
-                    id,
-                    id,
-                    "TBCS"
-                )
-            );
+Object trainer = null;
+
+try {
+
+    trainer = registry.getClass()
+        .getMethod("getById", String.class)
+        .invoke(registry, id);
+
+} catch (Exception | LinkageError ignored) {
+    // Keep the trainer ID as a fallback.
+}
+
+entries.add(
+    new TrainerEntry(
+        id,
+        resolveTrainerName(trainer, id),
+        "TBCS"
+    )
+);
         }
 
         return prepareCatalog(entries);
