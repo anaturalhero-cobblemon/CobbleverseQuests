@@ -1166,12 +1166,14 @@ public final class QuestEditScreen extends Screen {
                 11, 9
             );
 
-            drawText(
-                context,
-                "EDIT QUEST",
-                34, 13,
-                WHITE
-            );
+context.drawText(
+    textRenderer,
+    Text.literal("EDIT QUEST DETAILS")
+        .formatted(net.minecraft.util.Formatting.BOLD),
+    34, 13,
+    0xFFFFFFFF,
+    false
+);
 
             // Quest period and enabled state.
 
@@ -1213,12 +1215,14 @@ public final class QuestEditScreen extends Screen {
 
             // Quest title.
 
-            drawText(
-                context,
-                "QUEST TITLE",
-                16, 76,
-                INK
-            );
+context.drawText(
+    textRenderer,
+    Text.literal("QUEST TITLE")
+        .formatted(net.minecraft.util.Formatting.BOLD),
+    16, 76,
+    INK,
+    false
+);
 
             rightText(
                 context,
@@ -1233,12 +1237,14 @@ public final class QuestEditScreen extends Screen {
 
             // Quest description.
 
-            drawText(
-                context,
-                "DESCRIPTION",
-                16, 112,
-                INK
-            );
+context.drawText(
+    textRenderer,
+    Text.literal("DESCRIPTION")
+        .formatted(net.minecraft.util.Formatting.BOLD),
+    16, 112,
+    INK,
+    false
+);
 
             long lines =
                 descriptionLines(
@@ -1270,19 +1276,23 @@ public final class QuestEditScreen extends Screen {
 
             // Category and quantity labels.
 
-            drawText(
-                context,
-                "CATEGORY",
-                16, 192,
-                INK
-            );
+context.drawText(
+    textRenderer,
+    Text.literal("CATEGORY")
+        .formatted(net.minecraft.util.Formatting.BOLD),
+    16, 192,
+    INK,
+    false
+);
 
-            drawText(
-                context,
-                "REQUIRED",
-                270, 192,
-                INK
-            );
+context.drawText(
+    textRenderer,
+    Text.literal("REQUIRED")
+        .formatted(net.minecraft.util.Formatting.BOLD),
+    270, 192,
+    INK,
+    false
+);
 
             boolean editable =
                 fieldsEditable();
