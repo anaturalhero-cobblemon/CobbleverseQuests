@@ -153,36 +153,57 @@ public final class QuestAdminNetworking {
     ) {}
 
 
-    public record ObjectiveEdit(
-        String objective,
-        String target,
-        String matchMode,
-        List<QuestCondition> conditions,
-        int required,
-        String winCondition,
-        String trainerDisplayName
-    ) {
+public record ObjectiveEdit(
+    String objective,
+    String target,
+    String matchMode,
+    List<QuestCondition> conditions,
+    int required,
+    String winCondition,
+    String trainerDisplayName,
+    String trainerSource
+) {
 
-        // Compatibility with existing objective editors.
+    public ObjectiveEdit(
+            String objective,
+            String target,
+            String matchMode,
+            List<QuestCondition> conditions,
+            int required,
+            String winCondition,
+            String trainerDisplayName) {
 
-        public ObjectiveEdit(
-                String objective,
-                String target,
-                String matchMode,
-                List<QuestCondition> conditions,
-                int required) {
-
-            this(
-                objective,
-                target,
-                matchMode,
-                conditions,
-                required,
-                "TOTAL",
-                ""
-            );
-        }
+        this(
+            objective,
+            target,
+            matchMode,
+            conditions,
+            required,
+            winCondition,
+            trainerDisplayName,
+            "ANY"
+        );
     }
+
+    public ObjectiveEdit(
+            String objective,
+            String target,
+            String matchMode,
+            List<QuestCondition> conditions,
+            int required) {
+
+        this(
+            objective,
+            target,
+            matchMode,
+            conditions,
+            required,
+            "TOTAL",
+            "",
+            "ANY"
+        );
+    }
+}
 
 
     public record SettingsEdit(String start, String end, int weight, JournalTitles titles) {}
@@ -1097,16 +1118,32 @@ public final class QuestAdminNetworking {
         // Validate every client-supplied field.
 
 
-        QuestObjectiveValidator.Result result =
-            QuestObjectiveValidator.validate(
-                edit.objective(),
-                edit.target(),
-                edit.matchMode(),
-                edit.conditions(),
-                edit.required(),
-                edit.winCondition(),
-                edit.trainerDisplayName()
-            );
+String trainerSource = edit.trainerSource();
+
+// Preserve a previously configured source when
+// using the current editor without source selection.
+if ("ANY".equals(trainerSource)
+        && "battle_trainer".equals(edit.objective())
+        && "battle_trainer".equals(original.objective)
+        && !"*".equals(edit.target())
+        && java.util.Objects.equals(
+            edit.target(), original.target)
+        && original.trainerSource != null) {
+
+    trainerSource = original.trainerSource;
+}
+
+QuestObjectiveValidator.Result result =
+    QuestObjectiveValidator.validate(
+        edit.objective(),
+        edit.target(),
+        edit.matchMode(),
+        edit.conditions(),
+        edit.required(),
+        edit.winCondition(),
+        edit.trainerDisplayName(),
+        trainerSource
+    );
 
 
         if (!result.valid()) {
@@ -1157,20 +1194,24 @@ public final class QuestAdminNetworking {
         // Preserve battle settings only for
         // supported battle objectives.
 
-        if (QuestObjectiveValidator
-                .isBattleObjective(objective)) {
+if (QuestObjectiveValidator
+        .isBattleObjective(objective)) {
 
-            updated.winCondition =
-                edit.winCondition();
+    updated.winCondition =
+        edit.winCondition();
 
-            updated.trainerDisplayName =
-                edit.trainerDisplayName();
+    updated.trainerDisplayName =
+        edit.trainerDisplayName();
 
-        } else {
+    updated.trainerSource =
+        trainerSource;
 
-            updated.winCondition = "TOTAL";
-            updated.trainerDisplayName = "";
-        }
+} else {
+
+    updated.winCondition = "TOTAL";
+    updated.trainerDisplayName = "";
+    updated.trainerSource = "ANY";
+}
 
 
         // Normalize legacy targets and condition groups.
@@ -1233,16 +1274,17 @@ public final class QuestAdminNetworking {
         // Validate the normalized definition again.
 
 
-        QuestObjectiveValidator.Result normalized =
-            QuestObjectiveValidator.validate(
-                updated.objective,
-                updated.target,
-                updated.matchMode,
-                updated.conditions,
-                updated.required,
-                updated.winCondition,
-                updated.trainerDisplayName
-            );
+QuestObjectiveValidator.Result normalized =
+    QuestObjectiveValidator.validate(
+        updated.objective,
+        updated.target,
+        updated.matchMode,
+        updated.conditions,
+        updated.required,
+        updated.winCondition,
+        updated.trainerDisplayName,
+        updated.trainerSource
+    );
 
 
         if (!normalized.valid()) {
@@ -1360,10 +1402,19 @@ public final class QuestAdminNetworking {
             if (original.rewardCommands != null && original.rewardCommands.stream().anyMatch(raw -> !isSimpleItemReward(raw))) { sendResult(player, false, id, "Custom reward commands must be edited in quests.json."); return; }
             updated.rewardCommands = new ArrayList<>();
             for (ItemRequirement item : clean) updated.rewardCommands.add("minecraft:give {player} " + item.itemId + " " + item.amount);
-        } else {
-            updated.objective = "retrieval"; updated.target = "*"; updated.matchMode = "ANY";
-            updated.conditions = new ArrayList<>(); updated.itemRequirements = clean; updated.required = total;
-        }
+} else {
+    updated.objective = "retrieval";
+    updated.target = "*";
+    updated.matchMode = "ANY";
+
+    updated.winCondition = "TOTAL";
+    updated.trainerDisplayName = "";
+    updated.trainerSource = "ANY";
+
+    updated.conditions = new ArrayList<>();
+    updated.itemRequirements = clean;
+    updated.required = total;
+}
         if (!QuestConfig.replaceQuest(id, updated)) { sendResult(player, false, id, "Could not save items."); return; }
         completeChange(player, rewards ? "save_rewards" : "save_items", id, rewards ? "Quest rewards saved." : "Quest items saved.");
     }
