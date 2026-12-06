@@ -75,14 +75,17 @@ public final class QuestDropdown {
         return visibleRows() * ROW_HEIGHT + 4;
     }
 
-    // Open upward so the dropdown remains
-    // inside the FireRed editor.
+// Prefer opening upward when there is
+// sufficient space inside the editor.
 
-    private int menuY() {
+private int menuY() {
 
-        return y - menuHeight() - 2;
-    }
+    int above = y - menuHeight() - 2;
 
+    return above >= 4
+        ? above
+        : y + height + 2;
+}
     private boolean inside(
             double mx, double my,
             int bx, int by,
