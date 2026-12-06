@@ -172,7 +172,11 @@ public final class QuestObjectiveScreen extends Screen {
         button(c,"SAVE OBJECTIVE",314,318,130,22,canSave(),mx,my);
         if(dropdown!=null&&modal==Modal.NONE)dropdown.renderMenu(c,textRenderer,draft.getObjective().name(),mx,my);
         if(modal!=Modal.NONE)renderModal(c,mx,my);
-        c.getMatrices().pop();super.render(c,mouseX,mouseY,delta);
+       c.getMatrices().pop();
+
+if (quantity != null && quantity.visible) {
+    quantity.render(c, mouseX, mouseY, delta);
+}
     }
     private void match(DrawContext c,String title,int x,String mode,double mx,double my){
         panel(c,x,134,210,20,mode.equals(draft.getMatchMode())?GOLD:editable()&&hit(mx,my,x,134,210,20)?LIGHT_BLUE:DISABLED);
