@@ -44,6 +44,16 @@ public final class QuestObjectiveDraft {
             "battle_win"
         ),
 
+        BATTLE_WILD(
+            "Win wild Pokemon battles",
+            "battle_wild"
+        ),
+
+        BATTLE_TRAINER(
+            "Win trainer battles",
+            "battle_trainer"
+        ),
+
         WALK(
             "Travel on foot",
             "walk_blocks"
@@ -391,6 +401,12 @@ public final class QuestObjectiveDraft {
             case "battle_win" ->
                 Objective.BATTLE;
 
+            case "battle_wild" ->
+                Objective.BATTLE_WILD;
+
+            case "battle_trainer" ->
+                Objective.BATTLE_TRAINER;
+
             case "walk_blocks" ->
                 Objective.WALK;
 
@@ -422,7 +438,8 @@ public final class QuestObjectiveDraft {
 
         if (!existing.isEmpty()) {
 
-            if (!"catch_species".equals(originalId)
+            if ((!"catch_species".equals(originalId)
+                    && !"battle_wild".equals(originalId))
                     || !"*".equals(original.target)) {
 
                 throw new IllegalArgumentException(
@@ -515,7 +532,23 @@ public final class QuestObjectiveDraft {
 
             return;
         }
+        // Trainer objectives may use an exact ID
+        // instead of the wildcard target.
 
+        if ("battle_trainer".equals(originalId)) {
+
+            if (!"*".equals(original.target)
+                    && !QuestObjectiveValidator
+                        .isValidTrainerId(original.target)) {
+
+                throw new IllegalArgumentException(
+                    "Original quest has an invalid "
+                        + "trainer ID."
+                );
+            }
+
+            return;
+        }
         // Unconditional objectives must use
         // the existing wildcard target.
 
@@ -964,11 +997,11 @@ public final class QuestObjectiveDraft {
             return permission;
         }
 
-        if (!isCatching()) {
+        if (!supportsPokemonConditions()) {
 
             return failure(
-                "Only catching objectives "
-                    + "support condition matching."
+                "Only catching and wild battle "
+                    + "objectives support condition matching."
             );
         }
 
@@ -1021,7 +1054,7 @@ public final class QuestObjectiveDraft {
     public int getNewGroupCapacity() {
 
         if (!isEditable()
-                || !isCatching()
+                         || !supportsPokemonConditions()
                 || groups.size()
                     >= QuestObjectiveValidator
                         .MAX_GROUPS) {
@@ -1046,7 +1079,7 @@ public final class QuestObjectiveDraft {
             int index) {
 
         if (!isEditable()
-                || !isCatching()
+                         || !supportsPokemonConditions()
                 || index < 0
                 || index >= groups.size()) {
 
@@ -1123,11 +1156,11 @@ public final class QuestObjectiveDraft {
             return permission;
         }
 
-        if (!isCatching()) {
+        if (!supportsPokemonConditions()) {
 
             return failure(
-                "Only catching objectives "
-                    + "support condition groups."
+                "Only catching and wild battle "
+                    + "objectives support condition groups."
             );
         }
 
@@ -1389,7 +1422,7 @@ public final class QuestObjectiveDraft {
 
     public String getSaveMatchMode() {
 
-        return isCatching()
+        return supportsPokemonConditions()
                 && !groups.isEmpty()
             ? matchMode
             : "ANY";
@@ -1398,7 +1431,7 @@ public final class QuestObjectiveDraft {
     public List<QuestCondition>
             getSaveConditions() {
 
-        if (!isCatching()) {
+        if (!supportsPokemonConditions()) {
 
             return new ArrayList<>();
         }
