@@ -1324,7 +1324,27 @@ QuestObjectiveValidator.Result normalized =
 
             return;
         }
+// Validate specific trainer IDs against
+// the installed trainer registries.
 
+QuestObjectiveValidator.Result registeredTrainer =
+    QuestObjectiveValidator.validateRegisteredTrainer(
+        updated.objective,
+        updated.target,
+        updated.trainerSource
+    );
+
+if (!registeredTrainer.valid()) {
+
+    sendResult(
+        player,
+        false,
+        id,
+        registeredTrainer.message()
+    );
+
+    return;
+}
         // Persist the validated objective.
         // The original quest remains unchanged
         // if configuration persistence fails.
