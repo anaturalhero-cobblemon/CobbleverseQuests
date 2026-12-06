@@ -1,41 +1,229 @@
+
 package com.cobbleverse.quests.config;
 
 import java.util.Locale;
 import java.util.Set;
 
-/** Pure matching logic shared by catch and battle quest event handlers. */
 public final class QuestMatcher {
+
     private QuestMatcher() {}
 
-    /**
-     * Match a Pokémon against the quest's condition groups. ANY means one group must match;
-     * ALL means every group must match. Values inside an individual group are always ORed.
-     */
-    public static boolean matchesPokemon(QuestDefinition quest, String speciesId, Set<String> types) {
-        if (quest == null || quest.conditions == null || quest.conditions.isEmpty()) return false;
-        boolean requireAll = "ALL".equalsIgnoreCase(quest.matchMode);
-        boolean matchedAtLeastOne = false;
-        for (QuestCondition condition : quest.conditions) {
-            boolean groupMatches = matchesCondition(condition, speciesId, types);
-            if (requireAll && !groupMatches) return false;
-            if (groupMatches) matchedAtLeastOne = true;
+    // Unified matching for legacy and advanced
+    // Pokemon catching objectives.
+
+    public static boolean matchesCapture(
+            QuestDefinition quest,
+            String speciesId,
+            Set<String> types) {
+
+        if (quest == null
+                || quest.objective == null
+                || speciesId == null
+                || speciesId.isBlank()) {
+
+            return false;
         }
+
+        String objective = quest.objective
+            .trim()
+            .toLowerCase(Locale.ROOT);
+
+        // Advanced condition groups.
+
+        if (quest.conditions != null
+                && !quest.conditions.isEmpty()) {
+
+            return "catch_species".equals(objective)
+                && matchesPokemon(
+                    quest,
+                    speciesId,
+                    types
+                );
+        }
+
+        // Legacy objectives.
+
+        String target = quest.target == null
+            ? ""
+            : quest.target.trim();
+
+        return switch (objective) {
+
+            case "catch_any" ->
+                "*".equals(target);
+
+            case "catch_species" ->
+                "*".equals(target)
+                    || matchesSpecies(
+                        speciesId,
+                        target
+                    );
+
+            case "catch_type" ->
+                "*".equals(target)
+                    || matchesType(
+                        types,
+                        target
+                    );
+
+            default -> false;
+        };
+    }
+
+    // Values inside each group use OR.
+    // ANY and ALL control matching between groups.
+
+    public static boolean matchesPokemon(
+            QuestDefinition quest,
+            String speciesId,
+            Set<String> types) {
+
+        if (quest == null
+                || quest.conditions == null
+                || quest.conditions.isEmpty()) {
+
+            return false;
+        }
+
+        String mode = quest.matchMode;
+
+        if (mode == null || mode.isBlank()) {
+            mode = "ANY";
+        }
+
+        mode = mode.trim();
+
+        boolean requireAll =
+            "ALL".equalsIgnoreCase(mode);
+
+        if (!requireAll
+                && !"ANY".equalsIgnoreCase(mode)) {
+
+            return false;
+        }
+
+        boolean matchedAtLeastOne = false;
+
+        for (QuestCondition condition
+                : quest.conditions) {
+
+            boolean groupMatches =
+                matchesCondition(
+                    condition,
+                    speciesId,
+                    types
+                );
+
+            if (requireAll && !groupMatches) {
+                return false;
+            }
+
+            if (groupMatches) {
+                matchedAtLeastOne = true;
+            }
+        }
+
         return requireAll || matchedAtLeastOne;
     }
 
-    private static boolean matchesCondition(QuestCondition condition, String speciesId, Set<String> types) {
-        if (condition == null || condition.values == null || condition.values.isEmpty()) return false;
-        String kind = condition.kind == null ? "" : condition.kind.toLowerCase(Locale.ROOT);
-        for (String raw : condition.values) {
-            if (raw == null) continue;
-            String value = raw.toLowerCase(Locale.ROOT);
-            if ("species".equals(kind)) {
-                if (speciesId != null && (speciesId.equalsIgnoreCase(value)
-                    || speciesId.substring(speciesId.indexOf(':') >= 0 ? speciesId.indexOf(':') + 1 : 0).equalsIgnoreCase(value))) return true;
-            } else if ("type".equals(kind)) {
-                if (types != null && types.stream().anyMatch(type -> type.equalsIgnoreCase(value))) return true;
+    private static boolean matchesCondition(
+            QuestCondition condition,
+            String speciesId,
+            Set<String> types) {
+
+        if (condition == null
+                || condition.kind == null
+                || condition.values == null
+                || condition.values.isEmpty()) {
+
+            return false;
+        }
+
+        String kind = condition.kind
+            .trim()
+            .toLowerCase(Locale.ROOT);
+
+        for (String value : condition.values) {
+
+            if (value == null
+                    || value.isBlank()) {
+
+                continue;
+            }
+
+            if ("species".equals(kind)
+                    && matchesSpecies(
+                        speciesId,
+                        value)) {
+
+                return true;
+            }
+
+            if ("type".equals(kind)
+                    && matchesType(
+                        types,
+                        value)) {
+
+                return true;
             }
         }
+
         return false;
+    }
+
+    private static boolean matchesSpecies(
+            String speciesId,
+            String target) {
+
+        if (speciesId == null
+                || target == null
+                || target.isBlank()) {
+
+            return false;
+        }
+
+        String actual = speciesId
+            .trim()
+            .toLowerCase(Locale.ROOT);
+
+        String wanted = target
+            .trim()
+            .toLowerCase(Locale.ROOT);
+
+        // Namespaced identifiers must match exactly.
+
+        if (wanted.contains(":")) {
+            return actual.equals(wanted);
+        }
+
+        // Preserve legacy unnamespaced species targets.
+
+        int separator = actual.indexOf(':');
+
+        String path = separator >= 0
+            ? actual.substring(separator + 1)
+            : actual;
+
+        return path.equals(wanted);
+    }
+
+    private static boolean matchesType(
+            Set<String> types,
+            String target) {
+
+        if (types == null
+                || target == null
+                || target.isBlank()) {
+
+            return false;
+        }
+
+        String wanted = target.trim();
+
+        return types.stream()
+            .anyMatch(type ->
+                type != null
+                    && type.equalsIgnoreCase(wanted)
+            );
     }
 }
