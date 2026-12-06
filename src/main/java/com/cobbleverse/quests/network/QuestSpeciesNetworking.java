@@ -218,7 +218,23 @@ public final class QuestSpeciesNetworking {
                     return;
                 }
 
+
+                // Rate-limit requests before scheduling
+                // additional work on the server thread.
+                //
+                // Excess requests are silently ignored
+                // to prevent repeated error responses.
+
+                if (!allowRequest(
+                        player.getUuid())) {
+
+                    return;
+                }
+
                 context.server().execute(() -> {
+
+                    // Always verify administrator
+                    // permissions on the server thread.
 
                     if (!QuestAdminNetworking
                             .canAdmin(player)) {
@@ -233,24 +249,12 @@ public final class QuestSpeciesNetworking {
                         return;
                     }
 
-                    if (!allowRequest(
-                            player.getUuid())) {
-
-                        sendError(
-                            player,
-                            requestId,
-                            "Please wait before requesting "
-                                + "the Pokemon catalog again."
-                        );
-
-                        return;
-                    }
-
                     sendCatalog(
                         player,
                         requestId
                     );
                 });
+
             }
         );
 
