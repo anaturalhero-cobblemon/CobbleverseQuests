@@ -1382,33 +1382,72 @@ context.drawText(
                 editable && quantityEditable()
             );
 
-            // Quest information.
+// Current objective panel.
 
-            drawText(
-                context,
-                trim(
-                    "ID: " + original.id,
-                    388
-                ),
-                16, 258,
-                INK
-            );
+panel(
+    context,
+    16, 252, 388, 26,
+    BLUE,
+    0xFFC5E5F3,
+    CREAM
+);
 
-            String objectiveInfo =
-                "Objective: " + original.objective;
+context.drawText(
+    textRenderer,
+    Text.literal("CURRENT OBJECTIVE")
+        .formatted(net.minecraft.util.Formatting.BOLD),
+    23, 257,
+    INK,
+    false
+);
 
-            if (!quantityEditable()) {
+if (!quantityEditable()) {
+    rightText(
+        context,
+        "Quantity locked",
+        397, 257,
+        INK
+    );
+}
 
-                objectiveInfo +=
-                    " | Quantity locked";
-            }
+String objectiveInfo =
+    QuestAdminScreen.objectiveSummary(original);
 
-            drawText(
-                context,
-                trim(objectiveInfo, 388),
-                16, 271,
-                INK
-            );
+drawText(
+    context,
+    QuestUiStyle.fit(
+        textRenderer,
+        objectiveInfo,
+        374
+    ),
+    23, 267,
+    INK
+);
+
+// Smaller quest ID.
+
+context.getMatrices().push();
+
+context.getMatrices().translate(
+    16.0f, 282.0f, 0.0f
+);
+
+context.getMatrices().scale(
+    0.75f, 0.75f, 1.0f
+);
+
+drawText(
+    context,
+    QuestUiStyle.fit(
+        textRenderer,
+        "ID: " + original.id,
+        517
+    ),
+    0, 0,
+    INK
+);
+
+context.getMatrices().pop();
 
             // Cancel button.
 
