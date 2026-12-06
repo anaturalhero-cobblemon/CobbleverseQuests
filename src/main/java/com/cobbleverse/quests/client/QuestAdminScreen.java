@@ -1043,7 +1043,7 @@ private void openEditor() {
         }
         return "ENABLED";
     }
-    private String objectiveSummary(QuestDefinition q) {
+    public static String objectiveSummary(QuestDefinition q) {
         if ("retrieval".equals(q.objective)) return q.itemRequirements == null ? "Turn in items" : q.itemRequirements.stream().filter(java.util.Objects::nonNull).map(r -> QuestUiStyle.itemName(r.itemId)+" x"+r.amount).collect(java.util.stream.Collectors.joining(", "));
         String base=switch(q.objective) {case "catch_any","catch_species","catch_type" -> "Catch "+q.required+" Pokemon"; case "battle_win" -> "Win "+q.required+" battles"; case "walk_blocks" -> "Walk "+q.required+" blocks"; case "block_break" -> "Break "+q.required+" blocks"; default -> q.objective+" x"+q.required;};
         if(q.conditions!=null && !q.conditions.isEmpty()) return base+": "+q.conditions.stream().filter(java.util.Objects::nonNull).map(g -> g.kind+" ("+String.join(" OR ",g.values)+")").collect(java.util.stream.Collectors.joining("ALL".equals(q.matchMode)?" AND ":" OR "));
