@@ -506,6 +506,132 @@ public final class QuestObjectiveValidator {
     }
 
     // --------------------------------------------------
+    // SERVER-SIDE SPECIES REGISTRY VALIDATION
+    // --------------------------------------------------
+
+    /**
+     * Validates species against the installed
+     * Cobblemon registry.
+     *
+     * Run on the server after structural validation
+     * and before persisting objective changes.
+     */
+    public static Result validateRegisteredSpecies(
+            String objective,
+            String target,
+            String matchMode,
+            List<QuestCondition> conditions,
+            int required) {
+
+        // Never assume that client-supplied
+        // objective data has already been validated.
+
+        Result structural = validate(
+            objective,
+            target,
+            matchMode,
+            conditions,
+            required
+        );
+
+        if (!structural.valid()) {
+
+            return structural;
+        }
+
+        // Legacy single-species catching objective.
+
+        if ("catch_species".equals(
+                normalize(objective))
+                && conditions.isEmpty()) {
+
+            return validateInstalledSpecies(target);
+        }
+
+        // Advanced species condition groups.
+        // Type groups are already validated by
+        // the structural objective validator.
+
+        for (int i = 0;
+                i < conditions.size();
+                i++) {
+
+            QuestCondition condition =
+                conditions.get(i);
+
+            if (!"species".equals(
+                    normalize(condition.kind))) {
+
+                continue;
+            }
+
+            for (String value :
+                    condition.values) {
+
+                Result speciesResult =
+                    validateInstalledSpecies(value);
+
+                if (!speciesResult.valid()) {
+
+                    return failure(
+                        "Condition group "
+                            + (i + 1)
+                            + ": "
+                            + speciesResult.message()
+                    );
+                }
+            }
+        }
+
+        return success();
+    }
+
+    /**
+     * Reject unknown and unimplemented species.
+     */
+    private static Result validateInstalledSpecies(
+            String value) {
+
+        String normalized =
+            normalizeSpeciesId(value);
+
+        if (normalized.isEmpty()) {
+
+            return failure(
+                "Invalid Pokemon species ID."
+            );
+        }
+
+        if (!QuestSpeciesRegistry.isReady()) {
+
+            return failure(
+                "Pokemon species registry is "
+                    + "unavailable. Try again later."
+            );
+        }
+
+        if (!QuestSpeciesRegistry.exists(normalized)) {
+
+            return failure(
+                "Unknown Pokemon species: "
+                    + normalized + "."
+            );
+        }
+
+        if (!QuestSpeciesRegistry
+                .isImplemented(normalized)) {
+
+            return failure(
+                "Pokemon species is not implemented: "
+                    + normalized + "."
+            );
+        }
+
+        return success();
+    }
+
+
+    // --------------------------------------------------
     // NORMALIZED CONDITION COPIES
     // --------------------------------------------------
 
