@@ -795,7 +795,7 @@ public final class QuestJournalScreen extends Screen {
 
             drawText(
                 context,
-                textRenderer.trimToWidth(QuestJournalClient.titles().journal(), 338),
+                QuestUiStyle.fit(textRenderer,QuestJournalClient.titles().journal(),338),
                 34, 13, WHITE
             );
 
@@ -842,7 +842,7 @@ public final class QuestJournalScreen extends Screen {
 
                 centeredText(
                     context,
-                    textRenderer.trimToWidth(QuestJournalClient.titles().tab(i), tabWidth - 12),
+                    QuestUiStyle.fit(textRenderer,QuestJournalClient.titles().tab(i),tabWidth-12),
                     x, 42, tabWidth - 2, INK
                 );
 

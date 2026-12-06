@@ -22,7 +22,7 @@ import java.util.Locale;
 public final class QuestAdminScreen extends Screen {
 
     private static final int W = 420;
-    private static final int H = 318;
+    private static final int H = 354;
     private com.cobbleverse.quests.config.JournalTitles titles = com.cobbleverse.quests.config.JournalTitles.DEFAULT;
 
     private static final int INK = 0xFF403D45;
@@ -69,7 +69,7 @@ public final class QuestAdminScreen extends Screen {
     private static final int CREATE_H = 20;
 
     private static final int ACTION_X = 16;
-    private static final int ACTION_Y = 225;
+    private static final int ACTION_Y = 262;
     private static final int ACTION_W = 94;
     private static final int ACTION_H = 20;
     private static final int ACTION_STEP = 98;
@@ -436,16 +436,14 @@ public void requireRefresh() {
         panel(
             context,
             x, y, w, h,
-            INK,
-            enabled ? BLUE : 0xFF969B98,
-            !enabled
-                ? DISABLED
-                : hovered ? GOLD : fill
+            QuestUiStyle.shade(enabled ? fill : DISABLED, 0.65f),
+            QuestUiStyle.shade(enabled ? fill : DISABLED, 1.15f),
+            !enabled ? DISABLED : hovered ? QuestUiStyle.shade(fill, 1.08f) : fill
         );
 
         centeredText(
             context,
-            label,
+            QuestUiStyle.fit(textRenderer, label, w - 8),
             x,
             y + (h - 8) / 2,
             w,
@@ -797,6 +795,7 @@ private void openEditor() {
                 380, 14, 32, INK
             );
 
+            drawButton(context,"JOURNAL TITLES",258,8,118,19,GOLD,mutationsAvailable(),mx,my);
             int tabWidth = (W - 16) / 3;
 
             for (int i = 0; i < 3; i++) {
@@ -819,7 +818,7 @@ private void openEditor() {
                 );
 
                 centeredText(
-                    context, TABS[i],
+                    context, TABS[i] + (i < 2 ? " " + activeCount(i) + "/" + (i == 0 ? 6 : 10) : ""),
                     x, 42, tabWidth - 2, INK
                 );
 
@@ -851,7 +850,7 @@ private void openEditor() {
                 context,
                 enabled + "/" + entries.size()
                     + " ENABLED",
-                294, 66, INK
+                198, 66, INK
             );
 
             drawButton(
@@ -864,6 +863,7 @@ private void openEditor() {
                 mx, my
             );
 
+            drawButton(context,"DUPLICATE",202,60,96,20,LIGHT_BLUE,selectedQuest()!=null && mutationsAvailable(),mx,my);
             if (entries.isEmpty()) {
 
                 centeredText(
@@ -930,9 +930,7 @@ private void openEditor() {
 
                 rightText(
                     context,
-                    quest.enabled
-                        ? (activeIds.contains(quest.id) ? "ACTIVE" : "ENABLED")
-                        : "DISABLED",
+                    questStatus(quest),
                     404, y + 4,
                     quest.enabled
                         ? 0xFF407B42
@@ -988,120 +986,51 @@ private void openEditor() {
         );
 
         QuestDefinition quest = selectedQuest();
+        boolean available = quest != null && mutationsAvailable();
+        if (quest != null) {
+            drawText(context, QuestUiStyle.fit(textRenderer,quest.title,380),16,185,0xFFFFFFFF);
+            drawText(context, QuestUiStyle.fit(textRenderer,quest.description == null ? "" : quest.description.replace('\n',' ').replace('\r',' '),380),16,196,INK);
+            drawText(context, QuestUiStyle.fit(textRenderer,"ID: " + quest.id + " | Weight: " + quest.selectionWeight,380),16,207,INK);
+            panel(context,16,219,388,39,BLUE,0xFFC5E5F3,CREAM);
+            drawText(context,QuestUiStyle.fit(textRenderer,"Objective: " + objectiveSummary(quest),374),23,225,INK);
+            drawText(context,QuestUiStyle.fit(textRenderer,"Rewards: " + rewardSummary(quest),374),23,239,INK);
+        } else centeredText(context,"Select or create a quest.",12,200,W-24,INK);
+        drawButton(context,"EDIT DETAILS",16,262,94,20,LIGHT_BLUE,available,mx,my);
+        drawButton(context,"OBJECTIVE",114,262,94,20,LIGHT_BLUE,available,mx,my);
+        drawButton(context,"REWARDS",212,262,94,20,LIGHT_BLUE,available,mx,my);
+        drawButton(context,"WEIGHT",310,262,94,20,LIGHT_BLUE,available && !"event".equals(quest.period),mx,my);
+        drawButton(context,quest!=null && "retrieval".equals(quest.objective)?"EDIT ITEM RETRIEVAL":"ADD ITEM RETRIEVAL",16,285,192,20,GOLD,available,mx,my);
+        drawButton(context,"SCHEDULE",212,285,192,20,GOLD,available && "event".equals(quest.period),mx,my);
+        drawButton(context,quest!=null && quest.enabled?"DISABLE":"ENABLE",16,308,124,20,quest!=null && quest.enabled?GOLD:GREEN,available,mx,my);
+        drawButton(context,"FORCE ACTIVE",148,308,124,20,GOLD,available && quest.enabled && !activeIds.contains(quest.id) && !"event".equals(quest.period),mx,my);
+        drawButton(context,"DELETE",280,308,124,20,0xFFF3A29A,available && !quest.enabled,mx,my);
+        drawText(context,trim(statusMessage,380),16,334,statusSuccess?0xFF315D37:0xFF922E27);
+    }
 
-        if (quest == null) {
-
-            centeredText(
-                context,
-                "Select or create a quest.",
-                12, 200, W - 24, INK
-            );
-
-        } else {
-
-            drawText(
-                context,
-                trim(quest.title, 380),
-                16, 185, INK
-            );
-
-drawText(
-    context,
-    trim(
-        quest.description == null
-            ? ""
-            : quest.description
-                .replace('\r', ' ')
-                .replace('\n', ' '),
-        380
-    ),
-    16, 196, INK
-);
-
-            drawText(
-                context,
-                trim("ID: " + quest.id, 380),
-                16, 207, INK
-            );
-
-            drawText(
-                context,
-                trim(
-                    quest.objective
-                        + " | Required: "
-                        + quest.required
-                        + " | Weight: "
-                        + quest.selectionWeight,
-                    380
-                ),
-                16, 218, INK
-            );
+    private long activeCount(int index) {
+        return quests.stream().filter(q -> TABS[index].equalsIgnoreCase(q.period) && activeIds.contains(q.id)).count();
+    }
+    private String questStatus(QuestDefinition q) {
+        if (!q.enabled) return "DISABLED";
+        if (activeIds.contains(q.id)) return "ACTIVE";
+        if ("event".equals(q.period)) {
+            try {
+                long now=System.currentTimeMillis();
+                if (now < com.cobbleverse.quests.data.QuestSchedule.eventStart(q)) return "UPCOMING";
+                if (now >= com.cobbleverse.quests.data.QuestSchedule.eventEnd(q)) return "EXPIRED";
+            } catch (RuntimeException ignored) { return "INVALID"; }
         }
-
-        boolean available =
-            quest != null && mutationsAvailable();
-
-drawButton(
-    context,
-"EDIT DETAILS",
-ACTION_X, ACTION_Y,
-    ACTION_W, ACTION_H,
-    CREAM,
-    available,
-    mx, my
-);
-
-        drawButton(
-            context,
-            "DUPLICATE",
-            ACTION_X + ACTION_STEP,
-            ACTION_Y,
-            ACTION_W, ACTION_H,
-            CREAM,
-            available,
-            mx, my
-        );
-
-        drawButton(
-            context,
-            quest != null && quest.enabled
-                ? "DISABLE"
-                : "ENABLE",
-            ACTION_X + ACTION_STEP * 2,
-            ACTION_Y,
-            ACTION_W, ACTION_H,
-            quest != null && quest.enabled
-                ? GOLD : GREEN,
-            available,
-            mx, my
-        );
-
-        drawButton(
-            context,
-            "DELETE",
-            ACTION_X + ACTION_STEP * 3,
-            ACTION_Y,
-            ACTION_W, ACTION_H,
-            0xFFF3A29A,
-            available && !quest.enabled,
-            mx, my
-        );
-
-        drawButton(context,"OBJECTIVE",16,248,94,20,CREAM,available,mx,my);
-        drawButton(context,"ITEMS",114,248,94,20,CREAM,available,mx,my);
-        drawButton(context,"REWARDS",212,248,94,20,CREAM,available,mx,my);
-        drawButton(context,"FORCE ACTIVE",310,248,94,20,GOLD,available && quest.enabled && !activeIds.contains(quest.id) && !"event".equals(quest.period),mx,my);
-        drawButton(context,"SCHEDULE",16,272,124,20,CREAM,available && "event".equals(quest.period),mx,my);
-        drawButton(context,"WEIGHT",148,272,124,20,CREAM,available && !"event".equals(quest.period),mx,my);
-        drawButton(context,"JOURNAL TITLES",280,272,124,20,GOLD,mutationsAvailable(),mx,my);
-        drawText(
-            context,
-            trim(statusMessage, 380),
-            16, 297,
-            statusSuccess
-                ? 0xFF315D37
-                : 0xFF922E27
-        );
+        return "ENABLED";
+    }
+    private String objectiveSummary(QuestDefinition q) {
+        if ("retrieval".equals(q.objective)) return q.itemRequirements == null ? "Turn in items" : q.itemRequirements.stream().filter(java.util.Objects::nonNull).map(r -> QuestUiStyle.itemName(r.itemId)+" x"+r.amount).collect(java.util.stream.Collectors.joining(", "));
+        String base=switch(q.objective) {case "catch_any","catch_species","catch_type" -> "Catch "+q.required+" Pokemon"; case "battle_win" -> "Win "+q.required+" battles"; case "walk_blocks" -> "Walk "+q.required+" blocks"; case "block_break" -> "Break "+q.required+" blocks"; default -> q.objective+" x"+q.required;};
+        if(q.conditions!=null && !q.conditions.isEmpty()) return base+": "+q.conditions.stream().filter(java.util.Objects::nonNull).map(g -> g.kind+" ("+String.join(" OR ",g.values)+")").collect(java.util.stream.Collectors.joining("ALL".equals(q.matchMode)?" AND ":" OR "));
+        return q.target==null || "*".equals(q.target)?base:base+": "+q.target;
+    }
+    private String rewardSummary(QuestDefinition q) {
+        if(q.rewardCommands==null || q.rewardCommands.isEmpty()) return "None";
+        return q.rewardCommands.stream().map(raw -> {if(!QuestAdminNetworking.isSimpleItemReward(raw)) return "Custom reward"; String[] p=raw.trim().replaceFirst("^/", "").split("\\s+"); return QuestUiStyle.itemName(p[2])+" x"+(p.length==4?p[3]:"1");}).collect(java.util.stream.Collectors.joining(", "));
     }
 
     // FireRed-styled confirmation overlay.
@@ -1312,72 +1241,19 @@ ACTION_X, ACTION_Y,
 
         QuestDefinition quest = selectedQuest();
 
-        if (inside(mx,my,16,272,388,20)) {
-            if (mutationsAvailable() && client != null) {
-                if (mx >= 280) client.setScreen(new QuestSettingsScreen(this,null,"save_titles",titles));
-                else if (quest != null && mx < 140 && "event".equals(quest.period)) client.setScreen(new QuestSettingsScreen(this,quest,"save_schedule",titles));
-                else if (quest != null && mx >= 148 && mx < 272 && !"event".equals(quest.period)) client.setScreen(new QuestSettingsScreen(this,quest,"save_weight",titles));
-            }
-            return true;
+        if (inside(mx,my,258,8,118,19)) { if(mutationsAvailable() && client!=null) client.setScreen(new QuestSettingsScreen(this,null,"save_titles",titles)); return true; }
+        if (inside(mx,my,202,60,96,20)) { if(quest!=null && mutationsAvailable()) duplicateQuest(); return true; }
+        if (quest!=null && mutationsAvailable() && client!=null) {
+            if(inside(mx,my,16,262,94,20)) {openEditor();return true;}
+            if(inside(mx,my,114,262,94,20)) {client.setScreen(new QuestObjectiveScreen(this,quest));return true;}
+            if(inside(mx,my,212,262,94,20)) {client.setScreen(new QuestItemEditor(this,quest,true));return true;}
+            if(inside(mx,my,310,262,94,20) && !"event".equals(quest.period)) {client.setScreen(new QuestSettingsScreen(this,quest,"save_weight",titles));return true;}
+            if(inside(mx,my,16,285,192,20)) {client.setScreen(new QuestItemEditor(this,quest,false));return true;}
+            if(inside(mx,my,212,285,192,20) && "event".equals(quest.period)) {client.setScreen(new QuestSettingsScreen(this,quest,"save_schedule",titles));return true;}
+            if(inside(mx,my,16,308,124,20)) {openConfirmation(quest.enabled?"disable":"enable",quest);return true;}
+            if(inside(mx,my,148,308,124,20) && quest.enabled && !activeIds.contains(quest.id) && !"event".equals(quest.period)) {sendMutation("force_activate",quest.id,quest.period,QuestAdminNetworking.revision(quest));return true;}
+            if(inside(mx,my,280,308,124,20) && !quest.enabled) {openConfirmation("delete",quest);return true;}
         }
-        if (inside(mx,my,16,248,388,20)) {
-            if (quest != null && mutationsAvailable() && client != null) {
-                int i = (int)(mx-16)/98;
-                if (i==0) client.setScreen(new QuestObjectiveScreen(this,quest));
-                else if(i==1 || i==2) client.setScreen(new QuestItemEditor(this,quest,i==2));
-                else if(quest.enabled && !activeIds.contains(quest.id) && !"event".equals(quest.period)) sendMutation("force_activate",quest.id,quest.period,QuestAdminNetworking.revision(quest));
-            }
-            return true;
-        }
-        for (int i = 0; i < 4; i++) {
-
-            if (!inside(
-                    mx, my,
-                    ACTION_X + ACTION_STEP * i,
-                    ACTION_Y,
-                    ACTION_W, ACTION_H)) {
-
-                continue;
-            }
-
-            if (quest == null
-                    || !mutationsAvailable()) {
-
-                return true;
-            }
-
-            switch (i) {
-
-                case 0 -> openEditor();
-
-                case 1 -> duplicateQuest();
-
-                case 2 -> openConfirmation(
-                    quest.enabled
-                        ? "disable" : "enable",
-                    quest
-                );
-
-                case 3 -> {
-
-                    if (!quest.enabled) {
-
-                        openConfirmation(
-                            "delete", quest
-                        );
-
-                    } else {
-
-                        setError(
-                            "Disable this quest before deleting it."
-                        );
-                    }
-                }
-            }
-
-            return true;
-        }
-
         return super.mouseClicked(
             mouseX, mouseY, button
         );

@@ -35,7 +35,7 @@ public final class QuestSettingsScreen extends Screen {
         for(int i=0;i<fields.length;i++){ fields[i]=new TextFieldWidget(textRenderer,x+12,y+43+i*34,w-24,18,Text.literal(labels[i])); fields[i].setMaxLength(action.equals("save_titles")?40:32); fields[i].setText(values[i]); fields[i].setEditable(!locked&&!pending); addDrawableChild(fields[i]); }
     }
     private void text(DrawContext c,String s,int a,int b){c.drawText(textRenderer,textRenderer.trimToWidth(s,w-24),a,b,0xff403d45,false);}
-    private void button(DrawContext c,String s,int a,int b){c.fill(a,b,a+100,b+20,0xff403d45);c.fill(a+1,b+1,a+99,b+19,0xfff7dc89);text(c,s,a+5,b+6);}
+    private void button(DrawContext c,String s,int a,int b){QuestUiStyle.button(c,textRenderer,s,a,b,100,20,s.equals("SAVE")?0xff85c36c:0xfff7dc89,!pending && (!s.equals("SAVE") || (!locked && dirty())));}
     @Override public void renderBackground(DrawContext c,int mx,int my,float delta){}
     @Override public void render(DrawContext c,int mx,int my,float delta){
         c.fill(x,y,x+w,y+h,0xff403d45);c.fill(x+2,y+2,x+w-2,y+h-2,0xfffff8dc);c.fill(x+4,y+4,x+w-4,y+26,0xffe55a39);

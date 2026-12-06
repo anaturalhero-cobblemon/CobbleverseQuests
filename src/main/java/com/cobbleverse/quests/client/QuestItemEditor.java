@@ -55,7 +55,7 @@ public final class QuestItemEditor extends Screen {
     private void filter(){String q=search.getText().toLowerCase(Locale.ROOT);filtered=catalog.stream().filter(e->e.id.toLowerCase(Locale.ROOT).contains(q)||e.name.toLowerCase(Locale.ROOT).contains(q)).toList();leftScroll=0;}
     private void txt(DrawContext c,String t,int a,int b,int color){c.drawText(textRenderer,t,a,b,color,false);}
     private String trim(String t,int max){return textRenderer.trimToWidth(t,Math.max(0,max));}
-    private void button(DrawContext c,String t,int a,int b,int bw,boolean enabled){c.fill(a,b,a+bw,b+20,INK);c.fill(a+1,b+1,a+bw-1,b+19,enabled?GOLD:ROW);txt(c,trim(t,bw-6),a+3,b+6,INK);}
+    private void button(DrawContext c,String t,int a,int b,int bw,boolean enabled){QuestUiStyle.button(c,textRenderer,t,a,b,bw,20,t.equals("REMOVE")?0xfff4a59b:t.equals("SAVE")?0xff85c36c:GOLD,enabled);}
     private boolean hit(double mx,double my,int a,int b,int bw,int bh){return mx>=a&&mx<a+bw&&my>=b&&my<b+bh;}
     private boolean editable(){return !locked&&!pending;}
     @Override public void renderBackground(DrawContext c,int mx,int my,float delta){}
@@ -67,7 +67,7 @@ public final class QuestItemEditor extends Screen {
         for(int i=0;i<rows;i++){
             int a=leftScroll+i,b=rightScroll+i,yy=top+i*22;
             if(a<filtered.size()){Entry e=filtered.get(a);c.fill(x+8,yy,split-4,yy+21,e.id.equals(chosen)?GOLD:ROW);icon(c,e.id,x+10,yy+2);txt(c,trim(e.name,w/2-38),x+29,yy+2,INK);txt(c,trim(e.id,w/2-38),x+29,yy+12,INK);}
-            if(b<draft.size()){ItemRequirement r=draft.get(b);c.fill(split+3,yy,x+w-8,yy+21,b==selected?GOLD:ROW);icon(c,r.itemId,split+5,yy+2);txt(c,trim(r.itemId,w/2-36),split+24,yy+2,INK);txt(c,"x"+r.amount,split+24,yy+12,INK);}
+            if(b<draft.size()){ItemRequirement r=draft.get(b);c.fill(split+3,yy,x+w-8,yy+21,b==selected?GOLD:ROW);icon(c,r.itemId,split+5,yy+2);txt(c,trim(QuestUiStyle.itemName(r.itemId),w/2-36),split+24,yy+2,INK);txt(c,"x"+r.amount,split+24,yy+12,INK);}
         }
         txt(c,trim(chosen.isEmpty()?"No item selected":chosen,w-20),x+10,y+h-76,INK);
         button(c,"ADD / UPDATE",x+80,y+h-64,100,editable());button(c,"REMOVE",x+184,y+h-64,65,editable()&&selected>=0);
