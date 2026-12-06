@@ -48,7 +48,7 @@ public final class QuestTypeSelector extends Screen {
     private static final int WHITE = 0xFFFFFDF1;
     private static final int DISABLED = 0xFFD5D8D4;
     private static final int MUTED = 0xFF777777;
-    private static final int PREVIEW = 0xFFE8DFC1;
+    private static final int PREVIEW = 0xFFFFFFFF;
 
     // --------------------------------------------------
     // TYPE GRID
@@ -830,9 +830,8 @@ private void renderHeader(DrawContext context) {
                 .toList();
 
             preview =
-                "Catch "
-                    + String.join(" OR ", names)
-                    + " type Pokemon.";
+    "Pokemon containing: "
+        + String.join(" OR ", names);
         }
 
         drawText(
