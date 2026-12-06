@@ -223,7 +223,7 @@ BATTLE_TRAINER(
     private final String originalTrainerTarget;
 
     private final String originalTrainerDisplayName;
-
+private final String originalTrainerSource;
     private final List<ConditionGroup>
         originalGroups;
 
@@ -242,7 +242,7 @@ BATTLE_TRAINER(
     private String trainerTarget;
 
     private String trainerDisplayName;
-
+private String trainerSource;
     private final List<ConditionGroup> groups =
         new ArrayList<>();
 
@@ -329,7 +329,12 @@ BATTLE_TRAINER(
 
         originalTrainerDisplayName =
             trainerDisplayName;
+trainerSource =
+    original.trainerSource == null
+        ? "ANY"
+        : original.trainerSource;
 
+originalTrainerSource = trainerSource;
         importConditions(original);
 
 
@@ -851,7 +856,44 @@ BATTLE_TRAINER(
 
         return success();
     }
+public String getTrainerSource() {
+    return trainerSource;
+}
 
+public Result setTrainerSource(String value) {
+
+Result permission = editingPermission();
+
+if (!permission.valid()) {
+    return permission;
+}
+
+    if (!isTrainerBattle()
+            || "*".equals(trainerTarget)) {
+
+        return failure(
+            "Select a specific trainer first."
+        );
+    }
+
+    if (!QuestObjectiveValidator
+            .isValidTrainerSource(value)) {
+
+        return failure("Invalid trainer source.");
+    }
+
+    trainerSource = value;
+
+    return success();
+}
+
+public String getSaveTrainerSource() {
+
+    return isTrainerBattle()
+            && !"*".equals(trainerTarget)
+        ? trainerSource
+        : "ANY";
+}
     public String getTrainerDisplayName() {
 
         return trainerDisplayName;
@@ -1338,39 +1380,44 @@ BATTLE_TRAINER(
     // --------------------------------------------------
 
 
-    public boolean isDirty() {
+public boolean isDirty() {
 
-        return objective != originalObjective
+    return objective != originalObjective
 
-            || !Objects.equals(
-                requiredText,
-                originalRequiredText
-            )
+        || !Objects.equals(
+            requiredText,
+            originalRequiredText
+        )
 
-            || !Objects.equals(
-                matchMode,
-                originalMatchMode
-            )
+        || !Objects.equals(
+            matchMode,
+            originalMatchMode
+        )
 
-            || !Objects.equals(
-                winCondition,
-                originalWinCondition
-            )
+        || !Objects.equals(
+            winCondition,
+            originalWinCondition
+        )
 
-            || !Objects.equals(
-                trainerTarget,
-                originalTrainerTarget
-            )
+        || !Objects.equals(
+            trainerTarget,
+            originalTrainerTarget
+        )
 
-            || !Objects.equals(
-                trainerDisplayName,
-                originalTrainerDisplayName
-            )
+        || !Objects.equals(
+            trainerDisplayName,
+            originalTrainerDisplayName
+        )
 
-            || !groups.equals(
-                originalGroups
-            );
-    }
+        || !Objects.equals(
+            getSaveTrainerSource(),
+            originalTrainerSource
+        )
+
+        || !groups.equals(
+            originalGroups
+        );
+}
 
     public void reset() {
 
@@ -1390,7 +1437,7 @@ BATTLE_TRAINER(
 
         trainerDisplayName =
             originalTrainerDisplayName;
-
+trainerSource = originalTrainerSource;
         groups.clear();
 
         groups.addAll(originalGroups);
@@ -1474,7 +1521,8 @@ BATTLE_TRAINER(
                 getSaveConditions(),
                 required,
                 getSaveWinCondition(),
-                getSaveTrainerDisplayName()
+                getSaveTrainerDisplayName(),
+getSaveTrainerSource()
             );
 
         return new Result(
@@ -1496,7 +1544,8 @@ BATTLE_TRAINER(
             getSaveConditions(),
             getRequired(),
             getSaveWinCondition(),
-            getSaveTrainerDisplayName()
+            getSaveTrainerDisplayName(),
+getSaveTrainerSource()
         );
     }
 
