@@ -1230,7 +1230,7 @@ panel(
 
 panel(
     context,
-    8, 66, 404, 225,
+    8, 66, 404, 230,
     BLUE,
     0xFFC5E5F3,
     LIGHT_BLUE
@@ -1386,7 +1386,7 @@ context.drawText(
 
 panel(
     context,
-    16, 252, 388, 26,
+    16, 252, 388, 32,
     BLUE,
     0xFFC5E5F3,
     CREAM
@@ -1396,7 +1396,7 @@ context.drawText(
     textRenderer,
     Text.literal("CURRENT OBJECTIVE")
         .formatted(net.minecraft.util.Formatting.BOLD),
-    23, 257,
+    25, 258,
     INK,
     false
 );
@@ -1405,7 +1405,7 @@ if (!quantityEditable()) {
     rightText(
         context,
         "Quantity locked",
-        397, 257,
+        395, 258,
         INK
     );
 }
@@ -1418,18 +1418,18 @@ drawText(
     QuestUiStyle.fit(
         textRenderer,
         objectiveInfo,
-        374
+        370
     ),
-    23, 267,
+    25, 270,
     INK
 );
-
+            
 // Smaller quest ID.
 
 context.getMatrices().push();
 
 context.getMatrices().translate(
-    16.0f, 282.0f, 0.0f
+    16.0f, 287.0f, 0.0f
 );
 
 context.getMatrices().scale(
