@@ -40,6 +40,14 @@ QuestJournalNetworking.registerServerReceivers();
 QuestAdminNetworking.registerPayloads();
 QuestAdminNetworking.registerServerReceivers();
 
+
+com.cobbleverse.quests.network.QuestSpeciesNetworking
+    .registerPayloads();
+
+com.cobbleverse.quests.network.QuestSpeciesNetworking
+    .registerServerReceivers();
+
+    
     ServerLifecycleEvents.SERVER_STARTING.register(server -> {
         QuestConfig.load();
         QuestRotationStore.load();
