@@ -3,6 +3,10 @@ package com.cobbleverse.quests.client;
 import com.cobbleverse.quests.config.QuestDefinition;
 import com.cobbleverse.quests.config.QuestObjectiveValidator;
 import com.cobbleverse.quests.client.QuestObjectiveDraft.*;
+import com.cobbleverse.quests.network.QuestAdminNetworking;
+import com.cobbleverse.quests.network.QuestAdminNetworking.AdminData;
+import com.cobbleverse.quests.network.QuestAdminNetworking.AdminEditPayload;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.TextFieldWidget;
@@ -12,7 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-/** Local objective editor. No mutation packets are sent until Step 27E. */
+/** Objective editor with server-authoritative persistence. */
 public final class QuestObjectiveScreen extends Screen {
     private static final int W=460,H=350;
     private static final int INK=0xFF403D45, CREAM=0xFFFFF8DC, RED=0xFFE55A39,
@@ -20,7 +24,10 @@ public final class QuestObjectiveScreen extends Screen {
         LIGHT_BLUE=0xFFA6C8D6, WHITE=0xFFFFFDF1, DISABLED=0xFFD5D8D4,
         MUTED=0xFF777777, ROW=0xFFE8DFC1;
     private static final int LIST_Y=158, ROW_H=32, VISIBLE=3;
-    private final Screen parent;
+    private final QuestAdminScreen parent;
+    private boolean saving, stale;
+    private long requestStarted;
+    private long lastRequest=System.nanoTime();
     private final String questTitle;
     private final QuestObjectiveDraft draft;
     private final String initializationError;
@@ -35,7 +42,7 @@ public final class QuestObjectiveScreen extends Screen {
     private Modal modal=Modal.NONE;
     private int removeIndex=-1, previewScroll;
 
-    public QuestObjectiveScreen(Screen parent, QuestDefinition quest) {
+    public QuestObjectiveScreen(QuestAdminScreen parent, QuestDefinition quest) {
         super(Text.literal("Edit Quest Objective"));
         this.parent=Objects.requireNonNull(parent);
         Objects.requireNonNull(quest);
@@ -78,13 +85,13 @@ public final class QuestObjectiveScreen extends Screen {
     private int sx(int x){return Math.round(offsetX+x*scale);}
     private int sy(int y){return Math.round(offsetY+y*scale);}
     private int size(int n){return Math.max(1,Math.round(n*scale));}
-    private boolean editable(){return draft!=null&&draft.isEditable();}
+    private boolean editable(){return draft!=null&&draft.isEditable()&&!saving&&!stale;}
     private boolean catching(){return draft!=null&&draft.isCatching();}
     private boolean hit(double x,double y,int a,int b,int w,int h){return x>=a&&x<a+w&&y>=b&&y<b+h;}
     private int maxScroll(){return catching()?Math.max(0,draft.getGroupCount()-VISIBLE):0;}
     private void clampScroll(){scroll=Math.max(0,Math.min(scroll,maxScroll()));}
     private void clearInputFocus(){setFocused(null);if(quantity!=null)quantity.setFocused(false);}
-    private void updateFocus(){if(quantity!=null){quantity.active=modal==Modal.NONE;quantity.visible=modal==Modal.NONE;}clearInputFocus();}
+    private void updateFocus(){if(quantity!=null){quantity.active=modal==Modal.NONE&&editable();quantity.setEditable(editable());quantity.visible=modal==Modal.NONE;}clearInputFocus();}
     private void show(Modal m){modal=m;if(dropdown!=null)dropdown.close();previewScroll=0;updateFocus();}
     private void report(Result r){error=!r.valid();message=r.valid()?"":r.message();}
     private String safe(String s){return s==null?"":s.replace('\n',' ').replace('\r',' ').replace('\t',' ').replace("§","");}
@@ -116,11 +123,13 @@ public final class QuestObjectiveScreen extends Screen {
     }
     private String status(){
         if(draft==null)return initializationError;
+        if(saving)return "Saving objective...";
+        if(stale)return message;
         if(!editable())return draft.validate().message();
         if(!message.isEmpty())return message;
         Result r=draft.validate();if(!r.valid())return r.message();
-        if(draft.isDirty()){r=draft.validateForSave();return r.valid()?"Draft valid - server saving comes in Step 27E.":r.message();}
-        return "No unsaved changes. Server saving comes in Step 27E.";
+        if(draft.isDirty()){r=draft.validateForSave();return r.valid()?"Draft valid - ready to save.":r.message();}
+        return "No unsaved changes.";
     }
     @Override public void render(DrawContext c,int mouseX,int mouseY,float delta){
         double mx=(mouseX-offsetX)/scale,my=(mouseY-offsetY)/scale;
@@ -158,9 +167,9 @@ public final class QuestObjectiveScreen extends Screen {
             text(c,fit(preview(),428),16,288,INK);
         }else{panel(c,16,90,428,168,WHITE);int y=104;for(var line:textRenderer.wrapLines(Text.literal(safe(initializationError)),396)){if(y>242)break;c.drawText(textRenderer,line,28,y,INK,false);y+=12;}}
         text(c,fit(status(),428),16,301,error||!editable()||(draft!=null&&!draft.validate().valid())?DARK_RED:BLUE);
-        button(c,"BACK",16,318,100,22,true,mx,my);
+        button(c,"BACK",16,318,100,22,!saving,mx,my);
         button(c,"FULL PREVIEW",124,318,118,22,draft!=null,mx,my);
-        button(c,"SAVE (STEP 27E)",314,318,130,22,false,mx,my);
+        button(c,"SAVE OBJECTIVE",314,318,130,22,canSave(),mx,my);
         if(dropdown!=null&&modal==Modal.NONE)dropdown.renderMenu(c,textRenderer,draft.getObjective().name(),mx,my);
         if(modal!=Modal.NONE)renderModal(c,mx,my);
         c.getMatrices().pop();super.render(c,mouseX,mouseY,delta);
@@ -201,7 +210,7 @@ public final class QuestObjectiveScreen extends Screen {
         catch(IllegalArgumentException ex){error=true;message=Objects.toString(ex.getMessage(),"Cannot open selector.");}
     }
     @Override public boolean mouseClicked(double x,double y,int b){
-        if(finished)return false;double mx=(x-offsetX)/scale,my=(y-offsetY)/scale;
+        if(finished)return false;if(saving)return true;double mx=(x-offsetX)/scale,my=(y-offsetY)/scale;
         if(modal!=Modal.NONE){
             if(b!=0)return true;
             if(hit(mx,my,64,244,142,24)){show(Modal.NONE);return true;}
@@ -212,6 +221,7 @@ public final class QuestObjectiveScreen extends Screen {
         if(dropdown!=null&&dropdown.mouseClicked(mx,my,b,editable(),draft.getObjective().name())){clearInputFocus();return true;}
         if(b==0){
             if(hit(mx,my,16,318,100,22)){close();return true;}
+            if(hit(mx,my,314,318,130,22)){saveObjective();return true;}
             if(draft!=null&&hit(mx,my,124,318,118,22)){show(Modal.PREVIEW);return true;}
             if(editable()&&catching()){
                 if(hit(mx,my,16,134,210,20)){clearInputFocus();report(draft.setMatchMode("ANY"));return true;}
@@ -234,12 +244,35 @@ public final class QuestObjectiveScreen extends Screen {
         return super.mouseScrolled(x,y,horizontal,vertical);
     }
     @Override public boolean keyPressed(int key,int scan,int modifiers){
+        if(saving)return true;
         if(modal!=Modal.NONE){if(key==GLFW.GLFW_KEY_ESCAPE)show(Modal.NONE);else if(modal==Modal.PREVIEW){if(key==GLFW.GLFW_KEY_UP)previewScroll=Math.max(0,previewScroll-1);if(key==GLFW.GLFW_KEY_DOWN)previewScroll++;}return true;}
         if(dropdown!=null&&dropdown.keyPressed(key))return true;
         return super.keyPressed(key,scan,modifiers);
     }
-    @Override public boolean charTyped(char chr,int modifiers){if(modal!=Modal.NONE||(dropdown!=null&&dropdown.isExpanded()))return true;return super.charTyped(chr,modifiers);}
-    @Override public void close(){if(finished)return;if(draft!=null&&draft.isDirty())show(Modal.DISCARD);else exit();}
-    private void exit(){finished=true;if(client!=null)client.setScreen(parent);}
+    @Override public boolean charTyped(char chr,int modifiers){if(saving||stale||modal!=Modal.NONE||(dropdown!=null&&dropdown.isExpanded()))return true;return super.charTyped(chr,modifiers);}
+    @Override public void close(){if(finished||saving)return;if(draft!=null&&draft.isDirty())show(Modal.DISCARD);else exit();}
+    private void exit(){finished=true;if(client!=null){if(stale)parent.requireRefresh();client.setScreen(parent);}}
+    private boolean canSave(){return editable()&&modal==Modal.NONE&&draft.canSave()&&System.nanoTime()-lastRequest>=600_000_000L;}
+    private void saveObjective(){
+        if(!canSave()||client==null||client.player==null)return;
+        if(!ClientPlayNetworking.canSend(AdminEditPayload.ID)){error=true;message="Admin networking unavailable.";return;}
+        saving=true;requestStarted=System.nanoTime();lastRequest=requestStarted;
+        if(dropdown!=null)dropdown.close();updateFocus();
+        try{ClientPlayNetworking.send(QuestAdminNetworking.editPayload(draft.buildSaveRequest()));}
+        catch(RuntimeException ex){markStale("Save result unknown. Return and refresh.");}
+    }
+    private void markStale(String reason){saving=false;stale=true;error=true;message=reason;if(dropdown!=null)dropdown.close();updateFocus();}
+    public void applyAdminData(AdminData data){
+        if(finished)return;
+        boolean pending=saving;saving=false;
+        parent.applyAdminData(data);
+        if(draft==null)return;
+        QuestDefinition latest=data.quests().stream().filter(q->q!=null&&draft.getQuestId().equals(q.id)).findFirst().orElse(null);
+        if(pending&&data.success()&&draft.getQuestId().equals(data.selectedQuestId())&&"Quest objective saved.".equals(data.message())&&latest!=null){stale=false;exit();return;}
+        if(latest==null||!draft.getExpectedRevision().equals(QuestAdminNetworking.revision(latest))){markStale("Quest changed. Return and refresh.");return;}
+        if(pending){markStale(data.message()==null||data.message().isBlank()?"Unexpected save response. Return and refresh.":data.message());return;}
+        updateFocus();
+    }
+    @Override public void tick(){super.tick();if(saving&&System.nanoTime()-requestStarted>=5_000_000_000L)markStale("Save result unknown. Return and refresh.");}
     @Override public boolean shouldPause(){return false;}
 }
