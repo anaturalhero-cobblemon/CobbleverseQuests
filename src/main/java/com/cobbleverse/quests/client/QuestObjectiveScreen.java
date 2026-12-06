@@ -166,23 +166,48 @@ c.drawText(
 );
 
 // Quest information panel.
-c.fill(12,46,448,74,BLUE);
-c.fill(14,48,446,72,0xFFC5E5F3);
-c.fill(16,50,444,70,BLUE);
+String periodKey = draft == null
+    ? ""
+    : safe(draft.getPeriod()).toLowerCase(Locale.ROOT);
+
+int periodFill = switch(periodKey){
+    case "daily" -> 0xFF83C56C;
+    case "weekly" -> 0xFF91C9E6;
+    case "event" -> 0xFFF5CA62;
+    default -> LIGHT_BLUE;
+};
+
+int periodBorder = switch(periodKey){
+    case "daily" -> 0xFF407B42;
+    case "weekly" -> 0xFF477DA2;
+    case "event" -> 0xFFB68038;
+    default -> BLUE;
+};
+
+int periodLight = switch(periodKey){
+    case "daily" -> 0xFFC1E5AC;
+    case "weekly" -> 0xFFC7E7F5;
+    case "event" -> 0xFFFFE6A1;
+    default -> 0xFFC5E5F3;
+};
+
+c.fill(12,46,448,74,periodBorder);
+c.fill(14,48,446,72,periodLight);
+c.fill(16,50,444,70,periodFill);
 
 c.drawText(
     textRenderer,
     Text.literal(fit(questTitle,230))
         .formatted(net.minecraft.util.Formatting.BOLD),
-    20,57,0xFFFFFFFF,false
+    20,57,INK,false
 );
 
 if(draft!=null){
     right(
         c,
-        fit(draft.getPeriod()+" | "+
+        fit(periodKey.toUpperCase(Locale.ROOT)+" | "+
             (draft.wasOriginallyEnabled()?"ENABLED":"DISABLED"),180),
-        440,57,0xFFFFFFFF
+        440,57,INK
     );
 
     c.drawText(
