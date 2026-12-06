@@ -132,6 +132,34 @@ private void button(DrawContext c,String s,int x,int y,int w,int h,boolean enabl
 
     center(c,fit(s,w-8),x+w/2,y+(h-8)/2,enabled?INK:MUTED);
 }
+    private void winModeButton(
+        DrawContext c,
+        String label,
+        String value,
+        int x,
+        int y,
+        int w,
+        int h) {
+
+    boolean selected =
+        value.equals(draft.getWinCondition());
+
+    int fill = !editable()
+        ? DISABLED
+        : selected ? GOLD : LIGHT_BLUE;
+
+    borderedPanel(
+        c,x,y,w,h,
+        QuestUiStyle.shade(fill,0.65f),
+        QuestUiStyle.shade(fill,1.15f),
+        fill
+    );
+
+    center(
+        c,label,x+w/2,y+(h-8)/2,
+        editable()?INK:MUTED
+    );
+}
     private String label(ConditionKind kind,String id){
         if(kind==ConditionKind.SPECIES){
             if(QuestSpeciesClient.isReady())for(var entry:QuestSpeciesClient.getCatalog())if(id.equals(entry.id()))return entry.name();
@@ -296,14 +324,42 @@ panel(c,344,90,100,22,editable()?0xFF000000:DISABLED);
 if(quantity==null)
     text(c,fit(draft.getRequiredText(),84),352,97,INK);
 
-c.drawText(
-    textRenderer,
-    Text.literal("CONDITION GROUPS")
-        .formatted(net.minecraft.util.Formatting.BOLD),
-    16,120,INK,false
-);
-            if(catching()){
-                right(c,draft.getGroupCount()+"/"+QuestObjectiveValidator.MAX_GROUPS+" groups | "+draft.getTotalValues()+"/"+QuestObjectiveValidator.MAX_TOTAL_VALUES+" values",444,120,BLUE);
+if(draft.isBattle()){
+
+    winModeButton(
+        c,"TOTAL WINS","TOTAL",
+        16,116,210,16
+    );
+
+    winModeButton(
+        c,"CONSECUTIVE WINS","CONSECUTIVE",
+        234,116,210,16
+    );
+
+}else{
+
+    c.drawText(
+        textRenderer,
+        Text.literal("CONDITION GROUPS")
+            .formatted(net.minecraft.util.Formatting.BOLD),
+        16,120,INK,false
+    );
+}
+
+if(catching()){
+
+    if(!draft.isBattle()){
+        right(
+            c,
+            draft.getGroupCount()+"/"
+                +QuestObjectiveValidator.MAX_GROUPS
+                +" groups | "
+                +draft.getTotalValues()+"/"
+                +QuestObjectiveValidator.MAX_TOTAL_VALUES
+                +" values",
+            444,120,BLUE
+        );
+    }
                 match(c,"ANY (OR)",16,"ANY",mx,my);match(c,"ALL (AND)",234,"ALL",mx,my);
                 borderedPanel(c,16,LIST_Y,428,100,BLUE,0xFFC5E5F3,WHITE);
                 if(draft.getGroupCount()==0)center(c,"Any Pokemon species qualifies.",230,202,BLUE);
@@ -316,9 +372,59 @@ c.drawText(
                 }
                 c.fill(436,LIST_Y+3,441,LIST_Y+97,DISABLED);
                 if(maxScroll()>0){int h=94*VISIBLE/draft.getGroupCount();int y=LIST_Y+3+(94-h)*scroll/maxScroll();c.fill(436,y,441,y+h,BLUE);}
-            }else{
-                borderedPanel(c,16,134,428,124,BLUE,0xFFC5E5F3,WHITE);center(c,draft.getObjective()==Objective.RETRIEVAL?"EDIT REQUIREMENTS USING ITEMS":"NO POKEMON CONDITIONS REQUIRED",230,180,BLUE);
-                center(c,"This objective uses a required quantity.",230,198,MUTED);
+}else{
+
+    borderedPanel(
+        c,16,134,428,124,
+        BLUE,0xFFC5E5F3,0xFFFFFFFF
+    );
+
+    if(draft.isBattle()){
+
+        boolean consecutive =
+            "CONSECUTIVE".equals(
+                draft.getWinCondition()
+            );
+
+        center(
+            c,
+            consecutive
+                ?"CONSECUTIVE BATTLE WINS"
+                :"TOTAL BATTLE WINS",
+            230,174,BLUE
+        );
+
+        center(
+            c,
+            consecutive
+                ?"Qualifying losses reset your win streak."
+                :"Qualifying victories accumulate progress.",
+            230,192,INK
+        );
+
+        center(
+            c,
+            "Capturing Pokemon does not count as a win.",
+            230,210,MUTED
+        );
+
+    }else{
+
+        center(
+            c,
+            draft.getObjective()==Objective.RETRIEVAL
+                ?"EDIT REQUIREMENTS USING ITEMS"
+                :"NO POKEMON CONDITIONS REQUIRED",
+            230,180,BLUE
+        );
+
+        center(
+            c,
+            "This objective uses a required quantity.",
+            230,198,MUTED
+        );
+    }
+}
             }
             button(c,"+ ADD CONDITION GROUP",16,264,428,20,editable()&&draft.canAddGroup(),mx,my);
             // Objective preview panel.
@@ -407,6 +513,20 @@ private void match(DrawContext c,String title,int x,String mode,double mx,double
 if(hit(mx,my,16,346,100,22)){close();return true;}
 if(hit(mx,my,314,346,130,22)){saveObjective();return true;}
 if(draft!=null&&hit(mx,my,124,346,118,22)){show(Modal.PREVIEW);return true;}
+            if(editable()&&draft.isBattle()){
+
+    if(hit(mx,my,16,116,210,16)){
+        clearInputFocus();
+        report(draft.setWinCondition("TOTAL"));
+        return true;
+    }
+
+    if(hit(mx,my,234,116,210,16)){
+        clearInputFocus();
+        report(draft.setWinCondition("CONSECUTIVE"));
+        return true;
+    }
+}
             if(editable()&&catching()){
                 if(hit(mx,my,16,134,210,20)){clearInputFocus();report(draft.setMatchMode("ANY"));return true;}
                 if(hit(mx,my,234,134,210,20)){clearInputFocus();report(draft.setMatchMode("ALL"));return true;}
