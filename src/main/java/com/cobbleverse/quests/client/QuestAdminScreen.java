@@ -103,13 +103,23 @@ public final class QuestAdminScreen extends Screen {
     private String confirmationTitle = "";
     private String confirmationRevision = "";
 
+
     public QuestAdminScreen(
             List<QuestDefinition> quests) {
 
         super(Text.literal("Quest Administration"));
 
         this.quests = List.copyOf(quests);
+
+        // Prepare the server's Pokemon catalog
+        // for advanced objective editing.
+        //
+        // Reuse an existing completed catalog
+        // and avoid duplicate active requests.
+
+        QuestSpeciesClient.ensureCatalog();
     }
+
 
     public void updateQuests(
             List<QuestDefinition> entries) {
