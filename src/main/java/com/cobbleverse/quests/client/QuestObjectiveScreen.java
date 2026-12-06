@@ -86,7 +86,7 @@ public final class QuestObjectiveScreen extends Screen {
     private int sy(int y){return Math.round(offsetY+y*scale);}
     private int size(int n){return Math.max(1,Math.round(n*scale));}
     private boolean editable(){return draft!=null&&draft.isEditable()&&!saving&&!stale;}
-    private boolean catching(){return draft!=null&&draft.isCatching();}
+    private boolean catching(){return draft!=null&&draft.supportsPokemonConditions();}
     private boolean hit(double x,double y,int a,int b,int w,int h){return x>=a&&x<a+w&&y>=b&&y<b+h;}
     private int maxScroll(){return catching()?Math.max(0,draft.getGroupCount()-VISIBLE):0;}
     private void clampScroll(){scroll=Math.max(0,Math.min(scroll,maxScroll()));}
@@ -144,7 +144,41 @@ private void button(DrawContext c,String s,int x,int y,int w,int h,boolean enabl
         String n=draft.getRequired()<1?"?":Integer.toString(draft.getRequired());
         return switch(draft.getObjective()){
             case CATCH -> "Catch "+n+" Pokemon"+(draft.getGroups().isEmpty()?" of any species.":" matching "+String.join(" "+("ALL".equals(draft.getMatchMode())?"AND":"OR")+" ",draft.getGroups().stream().map(g->"("+g.kind().getLabel()+": "+summary(g)+")").toList())+".");
-            case BATTLE -> "Win "+n+" Pokemon battles.";
+
+            case BATTLE ->
+                "Win "+n
+                +("CONSECUTIVE".equals(draft.getWinCondition())
+                    ?" consecutive":"")
+                +" Pokemon battles.";
+
+            case BATTLE_WILD ->
+                "Win "+n
+                +("CONSECUTIVE".equals(draft.getWinCondition())
+                    ?" consecutive":"")
+                +" wild Pokemon battles"
+                +(draft.getGroups().isEmpty()
+                    ?"."
+                    :" matching "+String.join(
+                        " "+("ALL".equals(draft.getMatchMode())
+                            ?"AND":"OR")+" ",
+                        draft.getGroups().stream()
+                            .map(g->"("+g.kind().getLabel()
+                                +": "+summary(g)+")")
+                            .toList()
+                    )+".");
+
+            case BATTLE_TRAINER ->
+                "Win "+n
+                +("CONSECUTIVE".equals(draft.getWinCondition())
+                    ?" consecutive":"")
+                +" battles against "
+                +("*".equals(draft.getTrainerTarget())
+                    ?"any trainer"
+                    :!draft.getTrainerDisplayName().isBlank()
+                        ?draft.getTrainerDisplayName()
+                        :draft.getTrainerTarget())
+                +".";
+
             case WALK -> "Travel "+n+" blocks on foot.";
             case BREAK -> "Break "+n+" blocks.";
             case RETRIEVAL -> "Turn in required items (Items editor).";
