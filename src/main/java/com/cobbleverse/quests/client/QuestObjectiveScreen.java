@@ -35,6 +35,8 @@ public final class QuestObjectiveScreen extends Screen {
     private int scroll;
     private boolean finished;
     private TextFieldWidget quantity;
+private TextFieldWidget trainerIdField;
+private TextFieldWidget trainerNameField;
     private QuestDropdown dropdown;
     private String message="";
     private boolean error;
@@ -71,7 +73,17 @@ dropdown=new QuestDropdown(16,90,316,22,List.of(
     new QuestDropdown.Option("BATTLE_TRAINER","Trainer battles"),
     new QuestDropdown.Option("WALK","Travel on foot"),
     new QuestDropdown.Option("BREAK","Break blocks")
-),option->{ report(draft.setObjective(Objective.valueOf(option.value()))); clampScroll(); });
+),option->{
+    report(
+        draft.setObjective(
+            Objective.valueOf(option.value())
+        )
+    );
+
+    clampScroll();
+    syncTrainerFields();
+    updateFocus();
+});
         if(editable()) {
             quantity=new TextFieldWidget(textRenderer,sx(348),sy(92),size(92),size(18),Text.literal("Required quantity"));
             quantity.setMaxLength(4);
@@ -82,6 +94,80 @@ dropdown=new QuestDropdown(16,90,316,22,List.of(
             quantity.setChangedListener(v->report(draft.setRequiredText(v)));
             addDrawableChild(quantity);
         } else quantity=null;
+
+        trainerIdField=null;
+        trainerNameField=null;
+
+        if(editable()){
+
+            trainerIdField=new TextFieldWidget(
+                textRenderer,
+                sx(30),sy(181),
+                size(400),size(18),
+                Text.literal("Trainer ID")
+            );
+
+            trainerIdField.setMaxLength(
+                QuestObjectiveValidator.MAX_TRAINER_ID_LENGTH
+            );
+
+            trainerIdField.setTextPredicate(
+                v->v.matches("[a-zA-Z0-9_./:-]*")
+            );
+
+            trainerIdField.setDrawsBackground(false);
+            trainerIdField.setEditableColor(0xFFFFFFFF);
+
+            trainerIdField.setText(
+                "*".equals(draft.getTrainerTarget())
+                    ?""
+                    :draft.getTrainerTarget()
+            );
+
+            trainerIdField.setChangedListener(v->{
+                if(specificTrainer()){
+                    report(draft.setTrainerTarget(v));
+                }
+            });
+
+            addDrawableChild(trainerIdField);
+
+            trainerNameField=new TextFieldWidget(
+                textRenderer,
+                sx(30),sy(225),
+                size(400),size(18),
+                Text.literal("Trainer display name")
+            );
+
+            trainerNameField.setMaxLength(
+                QuestObjectiveValidator.MAX_TRAINER_NAME_LENGTH
+            );
+
+            trainerNameField.setTextPredicate(
+                v->v.chars().noneMatch(
+                    ch->Character.isISOControl(ch)
+                        ||ch==0x00A7
+                )
+            );
+
+            trainerNameField.setDrawsBackground(false);
+            trainerNameField.setEditableColor(0xFFFFFFFF);
+
+            trainerNameField.setText(
+                draft.getTrainerDisplayName()
+            );
+
+            trainerNameField.setChangedListener(v->{
+                if(specificTrainer()){
+                    report(
+                        draft.setTrainerDisplayName(v)
+                    );
+                }
+            });
+
+            addDrawableChild(trainerNameField);
+        }
+
         updateFocus();
     }
     private int sx(int x){return Math.round(offsetX+x*scale);}
@@ -92,8 +178,81 @@ dropdown=new QuestDropdown(16,90,316,22,List.of(
     private boolean hit(double x,double y,int a,int b,int w,int h){return x>=a&&x<a+w&&y>=b&&y<b+h;}
     private int maxScroll(){return catching()?Math.max(0,draft.getGroupCount()-VISIBLE):0;}
     private void clampScroll(){scroll=Math.max(0,Math.min(scroll,maxScroll()));}
-    private void clearInputFocus(){setFocused(null);if(quantity!=null)quantity.setFocused(false);}
-    private void updateFocus(){if(quantity!=null){quantity.active=modal==Modal.NONE&&editable();quantity.setEditable(editable());quantity.visible=modal==Modal.NONE;}clearInputFocus();}
+private boolean specificTrainer(){
+
+    return draft!=null
+        &&draft.isTrainerBattle()
+        &&!"*".equals(draft.getTrainerTarget());
+}
+
+private void syncTrainerFields(){
+
+    if(trainerIdField!=null){
+
+        String target =
+            "*".equals(draft.getTrainerTarget())
+                ?""
+                :draft.getTrainerTarget();
+
+        if(!target.equals(trainerIdField.getText())){
+            trainerIdField.setText(target);
+        }
+    }
+
+    if(trainerNameField!=null){
+
+        String name=draft.getTrainerDisplayName();
+
+        if(!name.equals(trainerNameField.getText())){
+            trainerNameField.setText(name);
+        }
+    }
+}
+
+private void clearInputFocus(){
+
+    setFocused(null);
+
+    if(quantity!=null)
+        quantity.setFocused(false);
+
+    if(trainerIdField!=null)
+        trainerIdField.setFocused(false);
+
+    if(trainerNameField!=null)
+        trainerNameField.setFocused(false);
+}
+
+private void updateFocus(){
+
+    boolean normal=modal==Modal.NONE;
+    boolean unlocked=normal&&editable();
+
+    if(quantity!=null){
+
+        quantity.active=unlocked;
+        quantity.setEditable(unlocked);
+        quantity.visible=normal;
+    }
+
+    boolean showTrainer=normal&&specificTrainer();
+
+    if(trainerIdField!=null){
+
+        trainerIdField.visible=showTrainer;
+        trainerIdField.active=showTrainer&&unlocked;
+        trainerIdField.setEditable(showTrainer&&unlocked);
+    }
+
+    if(trainerNameField!=null){
+
+        trainerNameField.visible=showTrainer;
+        trainerNameField.active=showTrainer&&unlocked;
+        trainerNameField.setEditable(showTrainer&&unlocked);
+    }
+
+    clearInputFocus();
+}
     private void show(Modal m){modal=m;if(dropdown!=null)dropdown.close();previewScroll=0;updateFocus();}
     private void report(Result r){error=!r.valid();message=r.valid()?"":r.message();}
     private String safe(String s){return s==null?"":s.replace('\n',' ').replace('\r',' ').replace('\t',' ').replace("§","");}
@@ -460,22 +619,54 @@ if(catching()){
 
     }else{
 
+        text(
+            c,"TRAINER ID",
+            26,166,INK
+        );
+
+        panel(
+            c,26,178,408,22,
+            editable()?0xFF000000:DISABLED
+        );
+
+        text(
+            c,"DISPLAY NAME (OPTIONAL)",
+            26,210,INK
+        );
+
+        panel(
+            c,26,222,408,22,
+            editable()?0xFF000000:DISABLED
+        );
+
+        if(trainerIdField==null){
+
+            text(
+                c,
+                fit(draft.getTrainerTarget(),392),
+                30,185,INK
+            );
+        }
+
+        if(trainerNameField==null){
+
+            text(
+                c,
+                fit(draft.getTrainerDisplayName(),392),
+                30,229,INK
+            );
+        }
+
         center(
             c,
-            "SPECIFIC TRAINER",
-            230,190,BLUE
+            "Trainer ID must match the actual NPC trainer ID.",
+            230,254,MUTED
         );
 
         center(
             c,
-            "Trainer ID: "+draft.getTrainerTarget(),
-            230,208,INK
-        );
-
-        center(
-            c,
-            "Trainer input fields coming next.",
-            230,226,MUTED
+            "Display name is used in objective descriptions.",
+            230,267,MUTED
         );
     }
 
@@ -592,6 +783,14 @@ button(c,"SAVE OBJECTIVE",314,346,130,22,canSave(),mx,my);
 if (quantity != null && quantity.visible) {
     quantity.render(c, mouseX, mouseY, delta);
 }
+
+if(trainerIdField!=null&&trainerIdField.visible){
+    trainerIdField.render(c,mouseX,mouseY,delta);
+}
+
+if(trainerNameField!=null&&trainerNameField.visible){
+    trainerNameField.render(c,mouseX,mouseY,delta);
+}
     }
 private void match(DrawContext c,String title,int x,String mode,double mx,double my){
     boolean selected = mode.equals(draft.getMatchMode());
@@ -668,22 +867,26 @@ if(draft!=null&&hit(mx,my,124,346,118,22)){show(Modal.PREVIEW);return true;}
         return true;
     }
 }
-            if(editable()&&draft.isTrainerBattle()){
+if(editable()&&draft.isTrainerBattle()){
 
     if(hit(mx,my,16,134,210,20)){
 
-        clearInputFocus();
         report(draft.setTrainerTarget("*"));
+
+        syncTrainerFields();
+        updateFocus();
+
         return true;
     }
 
     if(hit(mx,my,234,134,210,20)){
 
-        clearInputFocus();
-
         if("*".equals(draft.getTrainerTarget())){
             report(draft.setTrainerTarget(""));
         }
+
+        syncTrainerFields();
+        updateFocus();
 
         return true;
     }
@@ -710,7 +913,23 @@ if(
                     if(hit(mx,my,380,ry+4,46,22)){removeIndex=i;show(Modal.REMOVE);return true;}
                 }
             }
-            if(quantity==null||!hit(mx,my,344,90,100,22))clearInputFocus();
+            boolean quantityHit =
+    quantity!=null
+    &&hit(mx,my,344,90,100,22);
+
+boolean trainerIdHit =
+    trainerIdField!=null
+    &&trainerIdField.visible
+    &&hit(mx,my,26,178,408,22);
+
+boolean trainerNameHit =
+    trainerNameField!=null
+    &&trainerNameField.visible
+    &&hit(mx,my,26,222,408,22);
+
+if(!quantityHit&&!trainerIdHit&&!trainerNameHit){
+    clearInputFocus();
+}
         }
         return super.mouseClicked(x,y,b);
     }
@@ -723,7 +942,16 @@ if(
     @Override public boolean keyPressed(int key,int scan,int modifiers){
         if(saving)return true;
         if(modal!=Modal.NONE){if(key==GLFW.GLFW_KEY_ESCAPE)show(Modal.NONE);else if(modal==Modal.PREVIEW){if(key==GLFW.GLFW_KEY_UP)previewScroll=Math.max(0,previewScroll-1);if(key==GLFW.GLFW_KEY_DOWN)previewScroll++;}return true;}
-        if(dropdown!=null&&dropdown.keyPressed(key))return true;
+        if(dropdown!=null){
+
+    if(dropdown.keyPressed(key))
+        return true;
+
+    if(dropdown.isExpanded())
+        return true;
+}
+
+if(stale)return true;
         return super.keyPressed(key,scan,modifiers);
     }
     @Override public boolean charTyped(char chr,int modifiers){if(saving||stale||modal!=Modal.NONE||(dropdown!=null&&dropdown.isExpanded()))return true;return super.charTyped(chr,modifiers);}
