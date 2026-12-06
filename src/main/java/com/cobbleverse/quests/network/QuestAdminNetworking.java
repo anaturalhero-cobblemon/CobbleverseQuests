@@ -1165,18 +1165,57 @@ public final class QuestAdminNetworking {
             return;
         }
 
-        // Temporary safety gate.
-        // Progress protection is now connected.
-        // Species registry validation is still required
-        // before objective persistence can be enabled.
 
-        sendResult(
+        // Validate the normalized species identifiers
+        // against the installed Cobblemon registry.
+
+        QuestObjectiveValidator.Result registered =
+            QuestObjectiveValidator
+                .validateRegisteredSpecies(
+                    updated.objective,
+                    updated.target,
+                    updated.matchMode,
+                    updated.conditions,
+                    updated.required
+                );
+
+        if (!registered.valid()) {
+
+            sendResult(
+                player,
+                false,
+                id,
+                registered.message()
+            );
+
+            return;
+        }
+
+        // Persist the validated objective.
+        // The original quest remains unchanged
+        // if configuration persistence fails.
+
+        if (!QuestConfig.replaceQuest(
+                id,
+                updated)) {
+
+            sendResult(
+                player,
+                false,
+                id,
+                "Could not save quest objective."
+            );
+
+            return;
+        }
+
+        completeChange(
             player,
-            false,
+            "save_objective",
             id,
-            "Objective editing is awaiting "
-                + "Pokemon species registry validation."
+            "Quest objective saved."
         );
+
     }
 
     // --------------------------------------------------
