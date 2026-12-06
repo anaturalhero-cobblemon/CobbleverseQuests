@@ -63,13 +63,15 @@ public final class QuestObjectiveScreen extends Screen {
         offsetY=(float)(Math.round((height-H*scale)/2*ratio)/ratio);
         clampScroll();
         if(draft==null)return;
-        // Four choices fit in the existing upward-opening dropdown.
-        dropdown=new QuestDropdown(16,90,316,22,List.of(
-            new QuestDropdown.Option("CATCH","Catch Pokemon"),
-            new QuestDropdown.Option("BATTLE","Win Pokemon battles"),
-            new QuestDropdown.Option("WALK","Travel on foot"),
-            new QuestDropdown.Option("BREAK","Break blocks")
-        ),option->{ report(draft.setObjective(Objective.valueOf(option.value()))); clampScroll(); });
+// Six choices fit in the existing upward-opening dropdown.
+dropdown=new QuestDropdown(16,90,316,22,List.of(
+    new QuestDropdown.Option("CATCH","Catch Pokemon"),
+    new QuestDropdown.Option("BATTLE","Pokemon battles"),
+    new QuestDropdown.Option("BATTLE_WILD","Wild Pokemon battles"),
+    new QuestDropdown.Option("BATTLE_TRAINER","Trainer battles"),
+    new QuestDropdown.Option("WALK","Travel on foot"),
+    new QuestDropdown.Option("BREAK","Break blocks")
+),option->{ report(draft.setObjective(Objective.valueOf(option.value()))); clampScroll(); });
         if(editable()) {
             quantity=new TextFieldWidget(textRenderer,sx(348),sy(92),size(92),size(18),Text.literal("Required quantity"));
             quantity.setMaxLength(4);
