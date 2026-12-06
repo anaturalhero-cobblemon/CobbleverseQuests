@@ -11,6 +11,9 @@ import com.cobbleverse.quests.data.QuestRotationStore;
 import com.cobbleverse.quests.gui.QuestMenus;
 
 import com.google.gson.Gson;
+import com.cobbleverse.quests.config.ItemRequirement;
+import net.minecraft.registry.Registries;
+import net.minecraft.item.Items;
 
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -136,7 +139,8 @@ public final class QuestAdminNetworking {
         List<QuestDefinition> quests,
         String selectedQuestId,
         String message,
-        boolean success
+        boolean success,
+        List<String> activeIds
     ) {}
 
     public record BasicEdit(
@@ -160,8 +164,12 @@ public final class QuestAdminNetworking {
         String period,
         String expectedRevision,
         BasicEdit edit,
-        ObjectiveEdit objectiveEdit
+        ObjectiveEdit objectiveEdit,
+        List<ItemRequirement> items
     ) {
+        public AdminEditRequest(String action, String questId, String period, String expectedRevision, BasicEdit edit, ObjectiveEdit objectiveEdit) {
+            this(action, questId, period, expectedRevision, edit, objectiveEdit, null);
+        }
 
         // Preserve compatibility with existing
         // administrative screens and basic edits.
@@ -674,7 +682,10 @@ public final class QuestAdminNetworking {
                 && !"disable".equals(action)
                 && !"delete".equals(action)
                 && !"save_basic".equals(action)
-                && !"save_objective".equals(action)) {
+                && !"save_objective".equals(action)
+                && !"save_items".equals(action)
+                && !"save_rewards".equals(action)
+                && !"force_activate".equals(action)) {
 
             sendResult(
                 player,
@@ -735,6 +746,11 @@ public final class QuestAdminNetworking {
         }
 
         switch (action) {
+            case "force_activate" -> {
+                if (QuestRotationStore.forceActivate(original)) completeChange(player, action, id, "Quest activated.");
+                else sendResult(player, false, id, "Cannot activate: no free slot, already active, disabled, or save failed.");
+            }
+            case "save_items", "save_rewards" -> saveItems(player, original, request.items(), "save_rewards".equals(action));
 
             case "duplicate" -> {
 
@@ -1069,9 +1085,7 @@ public final class QuestAdminNetworking {
         // Retrieval conversion requires coordinated
         // item requirement editing in Step 28.
 
-        if ("retrieval".equalsIgnoreCase(
-                original.objective)
-                || "retrieval".equals(objective)) {
+        if ("retrieval".equals(objective)) {
 
             sendResult(
                 player,
@@ -1219,6 +1233,44 @@ public final class QuestAdminNetworking {
     }
 
     // --------------------------------------------------
+    public static boolean isSimpleItemReward(String raw) {
+        if (raw == null) return false;
+        String[] parts = raw.trim().replaceFirst("^/", "").split("\\s+");
+        if (parts.length < 3 || parts.length > 4 || !(parts[0].equals("give") || parts[0].equals("minecraft:give")) || !parts[1].equals("{player}")) return false;
+        Identifier key = Identifier.tryParse(parts[2]);
+        if (key == null || !Registries.ITEM.containsId(key)) return false;
+        try { return parts.length == 3 || Integer.parseInt(parts[3]) > 0; } catch (NumberFormatException e) { return false; }
+    }
+
+    private static void saveItems(ServerPlayerEntity player, QuestDefinition original, List<ItemRequirement> items, boolean rewards) {
+        String id = original.id;
+        if (original.enabled || isActive(id)) { sendResult(player, false, id, "Disable quest and wait for rotation expiry before editing."); return; }
+        if (!checkProgressProtection(player, id)) return;
+        if (items == null || items.size() > 16 || (!rewards && items.isEmpty())) { sendResult(player, false, id, "Invalid item list (maximum 16)."); return; }
+        List<ItemRequirement> clean = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        int total = 0;
+        for (ItemRequirement entry : items) {
+            Identifier key = entry == null || entry.itemId == null ? null : Identifier.tryParse(entry.itemId);
+            if (key == null || !Registries.ITEM.containsId(key) || Registries.ITEM.get(key) == Items.AIR || entry.amount < 1 || entry.amount > 9999 || !seen.add(key.toString())) { sendResult(player, false, id, "Invalid or duplicate item."); return; }
+            if (rewards && entry.amount > Registries.ITEM.get(key).getDefaultStack().getMaxCount() * 100) { sendResult(player, false, id, "Reward exceeds Minecraft give limit."); return; }
+            total += entry.amount;
+            clean.add(new ItemRequirement(key.toString(), entry.amount));
+        }
+        if (!rewards && total > 9999) { sendResult(player, false, id, "Total required items exceeds 9999."); return; }
+        QuestDefinition updated = GSON.fromJson(GSON.toJson(original), QuestDefinition.class);
+        if (rewards) {
+            if (original.rewardCommands != null && original.rewardCommands.stream().anyMatch(raw -> !isSimpleItemReward(raw))) { sendResult(player, false, id, "Custom reward commands must be edited in quests.json."); return; }
+            updated.rewardCommands = new ArrayList<>();
+            for (ItemRequirement item : clean) updated.rewardCommands.add("minecraft:give {player} " + item.itemId + " " + item.amount);
+        } else {
+            updated.objective = "retrieval"; updated.target = "*"; updated.matchMode = "ANY";
+            updated.conditions = new ArrayList<>(); updated.itemRequirements = clean; updated.required = total;
+        }
+        if (!QuestConfig.replaceQuest(id, updated)) { sendResult(player, false, id, "Could not save items."); return; }
+        completeChange(player, rewards ? "save_rewards" : "save_items", id, rewards ? "Quest rewards saved." : "Quest items saved.");
+    }
+
     // MUTATION COMPLETION
     // --------------------------------------------------
 
@@ -1274,7 +1326,8 @@ public final class QuestAdminNetworking {
             false,
             selectedQuestId,
             message,
-            success
+            success,
+            QuestRotationStore.active().stream().map(q -> q.id).toList()
         );
     }
 
@@ -1344,7 +1397,8 @@ public final class QuestAdminNetworking {
             QuestConfig.all(),
             selectedQuestId,
             message,
-            success
+            success,
+            QuestRotationStore.active().stream().map(q -> q.id).toList()
         );
 
         String json = GSON.toJson(data);
