@@ -171,7 +171,41 @@ private static final Set<String> OBJECTIVES =
                     MAX_TRAINER_NAME_LENGTH
                 ));
     }
+public static boolean isValidTrainerSource(
+        String value) {
 
+    return "ANY".equals(value)
+        || "RCT".equals(value)
+        || "TBCS".equals(value);
+}
+
+public static Result validateTrainerSource(
+        String objective,
+        String target,
+        String trainerSource) {
+
+    if (!isValidTrainerSource(trainerSource)) {
+        return failure("Invalid trainer source.");
+    }
+
+    if ("ANY".equals(trainerSource)) {
+        return success();
+    }
+
+    if (!"battle_trainer".equals(normalize(objective))
+            || "*".equals(target)) {
+
+        return failure(
+            "Trainer source requires a specific trainer."
+        );
+    }
+
+    if (!isValidTrainerId(target)) {
+        return failure("Enter a valid trainer ID.");
+    }
+
+    return success();
+}
     public static Result validateBattleSettings(
             String objective,
             String target,
@@ -676,7 +710,36 @@ case "catch_any",
         );
     }
 
+public static Result validate(
+        String objective,
+        String target,
+        String matchMode,
+        List<QuestCondition> conditions,
+        int required,
+        String winCondition,
+        String trainerDisplayName,
+        String trainerSource) {
 
+    Result result = validate(
+        objective,
+        target,
+        matchMode,
+        conditions,
+        required,
+        winCondition,
+        trainerDisplayName
+    );
+
+    if (!result.valid()) {
+        return result;
+    }
+
+    return validateTrainerSource(
+        objective,
+        target,
+        trainerSource
+    );
+}
     // --------------------------------------------------
     // SERVER-SIDE SPECIES REGISTRY VALIDATION
     // --------------------------------------------------
