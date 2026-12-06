@@ -974,19 +974,27 @@ public final class QuestEditScreen extends Screen {
         boolean hovered = enabled
             && inside(mx, my, x, y, w, h);
 
-        panel(
-            context,
-            x, y, w, h,
-            INK,
-            enabled
-                ? BLUE
-                : 0xFF969B98,
-            !enabled
-                ? DISABLED
-                : hovered
-                    ? GOLD
-                    : fill
-        );
+int buttonFill = !enabled
+    ? DISABLED
+    : hovered
+        ? GOLD
+        : fill;
+
+int buttonBorder = QuestUiStyle.shade(
+    buttonFill, 0.65f
+);
+
+int buttonLight = QuestUiStyle.shade(
+    buttonFill, 1.15f
+);
+
+panel(
+    context,
+    x, y, w, h,
+    buttonBorder,
+    buttonLight,
+    buttonFill
+);
 
         centeredText(
             context,
@@ -1177,13 +1185,28 @@ context.drawText(
 
             // Quest period and enabled state.
 
-            panel(
-                context,
-                8, 36, 404, 25,
-                INK,
-                periodColor(),
-                periodColor()
-            );
+String periodKey = safe(original.period)
+    .toLowerCase(Locale.ROOT);
+
+int periodBorder = switch (periodKey) {
+    case "weekly" -> 0xFF477DA2;
+    case "event" -> 0xFFB68038;
+    default -> 0xFF407B42;
+};
+
+int periodLight = switch (periodKey) {
+    case "weekly" -> 0xFFC7E7F5;
+    case "event" -> 0xFFFFE6A1;
+    default -> 0xFFC1E5AC;
+};
+
+panel(
+    context,
+    8, 36, 404, 25,
+    periodBorder,
+    periodLight,
+    periodColor()
+);
 
             drawText(
                 context,
@@ -1205,13 +1228,13 @@ context.drawText(
 
             // Main editing panel.
 
-            panel(
-                context,
-                8, 66, 404, 225,
-                INK,
-                BLUE,
-                LIGHT_BLUE
-            );
+panel(
+    context,
+    8, 66, 404, 225,
+    BLUE,
+    0xFFC5E5F3,
+    LIGHT_BLUE
+);
 
             // Quest title.
 
@@ -1389,14 +1412,14 @@ context.drawText(
 
             // Cancel button.
 
-            drawButton(
-                context,
-                "CANCEL",
-                8, SAVE_Y, 198, 24,
-                CREAM,
-                !saving && !dropdownExpanded(),
-                mx, my
-            );
+drawButton(
+    context,
+    "CANCEL",
+    8, SAVE_Y, 198, 24,
+    LIGHT_BLUE,
+    !saving && !dropdownExpanded(),
+    mx, my
+);
 
             // Save button.
 
