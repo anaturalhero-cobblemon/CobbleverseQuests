@@ -83,8 +83,8 @@ public final class QuestObjectiveScreen extends Screen {
     private boolean hit(double x,double y,int a,int b,int w,int h){return x>=a&&x<a+w&&y>=b&&y<b+h;}
     private int maxScroll(){return catching()?Math.max(0,draft.getGroupCount()-VISIBLE):0;}
     private void clampScroll(){scroll=Math.max(0,Math.min(scroll,maxScroll()));}
-    private void blur(){setFocused(null);if(quantity!=null)quantity.setFocused(false);}
-    private void updateFocus(){if(quantity!=null){quantity.active=modal==Modal.NONE;quantity.visible=modal==Modal.NONE;}blur();}
+    private void clearInputFocus(){setFocused(null);if(quantity!=null)quantity.setFocused(false);}
+    private void updateFocus(){if(quantity!=null){quantity.active=modal==Modal.NONE;quantity.visible=modal==Modal.NONE;}clearInputFocus();}
     private void show(Modal m){modal=m;if(dropdown!=null)dropdown.close();previewScroll=0;updateFocus();}
     private void report(Result r){error=!r.valid();message=r.valid()?"":r.message();}
     private String safe(String s){return s==null?"":s.replace('\n',' ').replace('\r',' ').replace('\t',' ').replace("§","");}
@@ -209,13 +209,13 @@ public final class QuestObjectiveScreen extends Screen {
             else if(hit(mx,my,254,244,142,24)){if(modal==Modal.DISCARD)exit();else if(modal==Modal.REMOVE){report(draft.removeGroup(removeIndex));clampScroll();show(Modal.NONE);}}
             return true;
         }
-        if(dropdown!=null&&dropdown.mouseClicked(mx,my,b,editable(),draft.getObjective().name())){blur();return true;}
+        if(dropdown!=null&&dropdown.mouseClicked(mx,my,b,editable(),draft.getObjective().name())){clearInputFocus();return true;}
         if(b==0){
             if(hit(mx,my,16,318,100,22)){close();return true;}
             if(draft!=null&&hit(mx,my,124,318,118,22)){show(Modal.PREVIEW);return true;}
             if(editable()&&catching()){
-                if(hit(mx,my,16,134,210,20)){blur();report(draft.setMatchMode("ANY"));return true;}
-                if(hit(mx,my,234,134,210,20)){blur();report(draft.setMatchMode("ALL"));return true;}
+                if(hit(mx,my,16,134,210,20)){clearInputFocus();report(draft.setMatchMode("ANY"));return true;}
+                if(hit(mx,my,234,134,210,20)){clearInputFocus();report(draft.setMatchMode("ALL"));return true;}
                 if(hit(mx,my,16,264,428,20)&&draft.canAddGroup()){show(Modal.ADD);return true;}
                 for(int row=0;row<VISIBLE&&scroll+row<draft.getGroupCount();row++){
                     int i=scroll+row,ry=LIST_Y+3+row*ROW_H;
@@ -223,7 +223,7 @@ public final class QuestObjectiveScreen extends Screen {
                     if(hit(mx,my,380,ry+4,46,22)){removeIndex=i;show(Modal.REMOVE);return true;}
                 }
             }
-            if(quantity==null||!hit(mx,my,344,90,100,22))blur();
+            if(quantity==null||!hit(mx,my,344,90,100,22))clearInputFocus();
         }
         return super.mouseClicked(x,y,b);
     }
