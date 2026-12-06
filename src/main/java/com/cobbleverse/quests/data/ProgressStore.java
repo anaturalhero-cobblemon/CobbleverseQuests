@@ -682,14 +682,15 @@ public final class ProgressStore {
     // BATTLE QUEST PROGRESS
     // --------------------------------------------------
 
-    public static synchronized void recordBattleResult(
-            ServerPlayerEntity player,
-            String battleType,
-            String speciesId,
-            Set<String> types,
-            Set<String> trainerIds,
-            boolean won,
-            boolean forfeited) {
+public static synchronized void recordBattleResult(
+        ServerPlayerEntity player,
+        String battleType,
+        String speciesId,
+        Set<String> types,
+        Set<String> rctTrainerIds,
+        Set<String> tbcsTrainerIds,
+        boolean won,
+        boolean forfeited) {
 
         if (!progressReady || player == null) {
             return;
@@ -738,18 +739,41 @@ public final class ProgressStore {
                         );
                 }
 
-                case "battle_trainer" -> {
+case "battle_trainer" -> {
 
-                    if ("trainer".equals(battleType)) {
+    if ("trainer".equals(battleType)) {
 
-                        matches =
-                            "*".equals(quest.target)
-                            || (trainerIds != null
-                                && trainerIds.contains(
-                                    quest.target
-                                ));
-                    }
-                }
+        String source = quest.trainerSource == null
+            ? "ANY"
+            : quest.trainerSource;
+
+        boolean rctMatch =
+            rctTrainerIds != null
+            && rctTrainerIds.contains(quest.target);
+
+        boolean tbcsMatch =
+            tbcsTrainerIds != null
+            && tbcsTrainerIds.contains(quest.target);
+
+        if ("*".equals(quest.target)) {
+
+            matches = "ANY".equals(source);
+
+        } else {
+
+            matches = switch (source) {
+
+                case "RCT" -> rctMatch;
+
+                case "TBCS" -> tbcsMatch;
+
+                case "ANY" -> rctMatch || tbcsMatch;
+
+                default -> false;
+            };
+        }
+    }
+}
 
                 default -> {
                     continue;
