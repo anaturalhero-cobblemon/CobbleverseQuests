@@ -449,8 +449,11 @@ CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, event -> {
                 java.util.Set<String> types =
                     new java.util.HashSet<>();
 
-                java.util.Set<String> trainerIds =
-                    new java.util.HashSet<>();
+java.util.Set<String> rctTrainerIds =
+    new java.util.HashSet<>();
+
+java.util.Set<String> tbcsTrainerIds =
+    new java.util.HashSet<>();
 
                 java.util.Set<UUID> winners =
                     new java.util.HashSet<>();
@@ -702,47 +705,108 @@ if (entity instanceof net.minecraft.entity.LivingEntity livingEntity) {
                     }
                 }
 
-                // Extract exact NPC trainer IDs.
+// Extract exact NPC trainer IDs by source.
 
-                if (trainer) {
+if (trainer) {
 
-                    for (var actor : actors) {
+    for (var actor : actors) {
 
-                        if (actor.getPlayerUUIDs()
-                                .iterator().hasNext()) {
-                            continue;
-                        }
+        if (actor.getPlayerUUIDs()
+                .iterator().hasNext()) {
+            continue;
+        }
 
-                        try {
-                            Object entity = actor
-                                .getClass()
-                                .getMethod("getEntity")
-                                .invoke(actor);
+        Object entity;
 
-                            if (entity == null) {
-                                continue;
-                            }
+        try {
+            entity = actor.getClass()
+                .getMethod("getEntity")
+                .invoke(actor);
 
-                            Object trainerId = entity
-                                .getClass()
-                                .getMethod("getTrainerId")
-                                .invoke(entity);
+        } catch (ReflectiveOperationException ex) {
+            continue;
+        }
 
-                            if (trainerId instanceof String id
-                                    && !id.isBlank()) {
+        if (entity == null) {
+            continue;
+        }
 
-                                trainerIds.add(id);
-                            }
+        // RCT trainer identification.
+        try {
 
-                        } catch (
-                                ReflectiveOperationException ex) {
+            if (entity.getClass().getName().equals(
+                    "com.gitlab.srcmc.rctmod.world.entities.TrainerMob")) {
 
-                            // Unsupported trainer actor.
-                            // Any-trainer objectives can
-                            // still use battle classification.
-                        }
+                Object trainerId = entity.getClass()
+                    .getMethod("getTrainerId")
+                    .invoke(entity);
+
+                if (trainerId instanceof String id
+                        && !id.isBlank()) {
+
+                    rctTrainerIds.add(id);
+                }
+            }
+
+        } catch (Exception | LinkageError ex) {
+
+            LOGGER.debug(
+                "RCT trainer identification unavailable.",
+                ex
+            );
+        }
+
+        // TBCS trainer identification.
+        if (entity instanceof
+                net.minecraft.entity.LivingEntity livingEntity
+                && net.fabricmc.loader.api.FabricLoader
+                    .getInstance().isModLoaded("tbcs")) {
+
+            try {
+
+                Class<?> tbcsClass = Class.forName(
+                    "com.gitlab.srcmc.tbcs.api.TBCS"
+                );
+
+                Object tbcs = tbcsClass
+                    .getMethod("getInstance")
+                    .invoke(null);
+
+                Object registry = tbcsClass
+                    .getMethod("getTrainerRegistry")
+                    .invoke(tbcs);
+
+                Object registeredId = registry
+                    .getClass()
+                    .getMethod(
+                        "getId",
+                        net.minecraft.entity.LivingEntity.class
+                    )
+                    .invoke(registry, livingEntity);
+
+                if (registeredId instanceof String id
+                        && id.startsWith("tbcs:")) {
+
+                    Object registeredTrainer = registry
+                        .getClass()
+                        .getMethod("getById", String.class)
+                        .invoke(registry, id);
+
+                    if (registeredTrainer != null) {
+                        tbcsTrainerIds.add(id);
                     }
                 }
+
+            } catch (Exception | LinkageError ex) {
+
+                LOGGER.debug(
+                    "TBCS trainer identification unavailable.",
+                    ex
+                );
+            }
+        }
+    }
+}
 
                 final String resultType = battleType;
                 final String resultSpecies = speciesId;
@@ -750,8 +814,11 @@ if (entity instanceof net.minecraft.entity.LivingEntity livingEntity) {
                 final java.util.Set<String> resultTypes =
                     java.util.Set.copyOf(types);
 
-                final java.util.Set<String> resultTrainerIds =
-                    java.util.Set.copyOf(trainerIds);
+final java.util.Set<String> resultRctTrainerIds =
+    java.util.Set.copyOf(rctTrainerIds);
+
+final java.util.Set<String> resultTbcsTrainerIds =
+    java.util.Set.copyOf(tbcsTrainerIds);
 
                 final MinecraftServer server = SERVER;
 
@@ -777,15 +844,16 @@ if (entity instanceof net.minecraft.entity.LivingEntity livingEntity) {
                             continue;
                         }
 
-                        ProgressStore.recordBattleResult(
-                            player,
-                            resultType,
-                            resultSpecies,
-                            resultTypes,
-                            resultTrainerIds,
-                            true,
-                            forfeited
-                        );
+ProgressStore.recordBattleResult(
+    player,
+    resultType,
+    resultSpecies,
+    resultTypes,
+    resultRctTrainerIds,
+    resultTbcsTrainerIds,
+    true,
+    forfeited
+);
                     }
 
                     // Record losses and forfeits.
@@ -804,15 +872,16 @@ if (entity instanceof net.minecraft.entity.LivingEntity livingEntity) {
                             continue;
                         }
 
-                        ProgressStore.recordBattleResult(
-                            player,
-                            resultType,
-                            resultSpecies,
-                            resultTypes,
-                            resultTrainerIds,
-                            false,
-                            forfeited
-                        );
+ProgressStore.recordBattleResult(
+    player,
+    resultType,
+    resultSpecies,
+    resultTypes,
+    resultRctTrainerIds,
+    resultTbcsTrainerIds,
+    false,
+    forfeited
+);
                     }
                 };
 
