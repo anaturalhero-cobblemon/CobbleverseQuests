@@ -642,12 +642,7 @@ public final class QuestTypeSelector extends Screen {
 
         context.getMatrices().pop();
 
-        super.render(
-            context,
-            mouseX,
-            mouseY,
-            delta
-        );
+
     }
 
     // --------------------------------------------------
