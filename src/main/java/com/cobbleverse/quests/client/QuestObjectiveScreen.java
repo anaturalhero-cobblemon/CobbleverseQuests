@@ -715,52 +715,6 @@ if(catching()){
     );
 }
 
-        panel(
-            c,26,178,408,22,
-            editable()?0xFF000000:DISABLED
-        );
-
-        text(
-            c,"DISPLAY NAME (OPTIONAL)",
-            26,210,INK
-        );
-
-        panel(
-            c,26,222,408,22,
-            editable()?0xFF000000:DISABLED
-        );
-
-        if(trainerIdField==null){
-
-            text(
-                c,
-                fit(draft.getTrainerTarget(),392),
-                30,185,INK
-            );
-        }
-
-        if(trainerNameField==null){
-
-            text(
-                c,
-                fit(draft.getTrainerDisplayName(),392),
-                30,229,INK
-            );
-        }
-
-        center(
-            c,
-            "Trainer ID must match the actual NPC trainer ID.",
-            230,254,MUTED
-        );
-
-        center(
-            c,
-            "Display name is used in objective descriptions.",
-            230,267,MUTED
-        );
-    }
-
 }else{
 
     borderedPanel(
