@@ -1120,19 +1120,6 @@ public record ObjectiveEdit(
 
 String trainerSource = edit.trainerSource();
 
-// Preserve a previously configured source when
-// using the current editor without source selection.
-if ("ANY".equals(trainerSource)
-        && "battle_trainer".equals(edit.objective())
-        && "battle_trainer".equals(original.objective)
-        && !"*".equals(edit.target())
-        && java.util.Objects.equals(
-            edit.target(), original.target)
-        && original.trainerSource != null) {
-
-    trainerSource = original.trainerSource;
-}
-
 QuestObjectiveValidator.Result result =
     QuestObjectiveValidator.validate(
         edit.objective(),
