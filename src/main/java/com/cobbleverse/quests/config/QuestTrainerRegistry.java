@@ -98,6 +98,20 @@ private static List<TrainerEntry> prepareCatalog(
 // RCT TRAINER CATALOG
 // --------------------------------------------------
 
+public static List<TrainerEntry> getTrainerCatalog() {
+
+    List<TrainerEntry> entries = new ArrayList<>();
+
+    entries.addAll(getRCTCatalog());
+    entries.addAll(getTBCSCatalog());
+
+    return prepareCatalog(entries);
+}
+
+// --------------------------------------------------
+// RCT TRAINER CATALOG
+// --------------------------------------------------
+
 public static List<TrainerEntry> getRCTCatalog() {
 
     if (!FabricLoader.getInstance()
