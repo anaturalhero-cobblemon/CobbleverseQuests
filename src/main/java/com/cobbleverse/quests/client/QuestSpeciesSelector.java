@@ -691,36 +691,16 @@ public final class QuestSpeciesSelector extends Screen {
     // HEADER
     // --------------------------------------------------
 
-    private void renderHeader(DrawContext context) {
 
-        context.fill(
-            4, 4,
-            W - 4, 42,
-            DARK_RED
-        );
+private void renderHeader(DrawContext context) {
+    QuestUiStyle.header(
+        context,
+        textRenderer,
+        "SELECT POKEMON SPECIES",
+        4, 4, W - 8
+    );
+}
 
-        context.fill(
-            6, 6,
-            W - 6, 39,
-            RED
-        );
-
-        drawCentered(
-            context,
-            "SELECT POKEMON",
-            W / 2,
-            12,
-            WHITE
-        );
-
-        drawCentered(
-            context,
-            "QUEST ADMINISTRATION",
-            W / 2,
-            26,
-            GOLD
-        );
-    }
 
     // --------------------------------------------------
     // CATALOG STATUS
