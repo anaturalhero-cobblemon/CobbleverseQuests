@@ -148,159 +148,280 @@ CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, event -> {
 });
 
 
-        CobblemonEvents.BATTLE_VICTORY.subscribe(Priority.NORMAL, event -> {
-            if (event.getWasWildCapture()) return;
-            event.getWinners().forEach(actor -> actor.getPlayerUUIDs().forEach(uuid -> {
-                if (SERVER != null) {
-                    ServerPlayerEntity player = SERVER.getPlayerManager().getPlayer(uuid);
-                    if (player != null) ProgressStore.increment(player, "battle_win", "*", 1);
-                }
-            }));
-        });
-        
-        // TEMPORARY 8B BATTLE DIAGNOSTIC
-        CobblemonEvents.BATTLE_VICTORY.subscribe(Priority.NORMAL, event -> {
-            if (SERVER == null) return;
+
+        // Permanent battle quest tracking.
+        CobblemonEvents.BATTLE_VICTORY.subscribe(
+                Priority.NORMAL, event -> {
+
+            if (SERVER == null
+                    || event.getWasWildCapture()) {
+                return;
+            }
 
             try {
                 Object battle = event.getBattle();
 
-                LOGGER.info("[CQ-BATTLE] ===== BATTLE RESULT =====");
-
-                LOGGER.info(
-                    "[CQ-BATTLE] Capture={}",
-                    event.getWasWildCapture()
+                boolean wild = Boolean.TRUE.equals(
+                    battle.getClass()
+                        .getMethod("isPvW")
+                        .invoke(battle)
                 );
 
-                for (String method : new String[]{
-                        "isPvW", "isPvN", "isPvP", "getForfeitedBy"}) {
-                    try {
-                        Object result = battle.getClass()
-                            .getMethod(method)
-                            .invoke(battle);
+                boolean trainer = Boolean.TRUE.equals(
+                    battle.getClass()
+                        .getMethod("isPvN")
+                        .invoke(battle)
+                );
 
-                        LOGGER.info(
-                            "[CQ-BATTLE] {}={}",
-                            method,
-                            result
-                        );
-                    } catch (ReflectiveOperationException ex) {
-                        LOGGER.warn(
-                            "[CQ-BATTLE] {} unavailable: {}",
-                            method,
-                            ex.toString()
-                        );
-                    }
-                }
+                boolean pvp = Boolean.TRUE.equals(
+                    battle.getClass()
+                        .getMethod("isPvP")
+                        .invoke(battle)
+                );
 
-                for (var winner : event.getWinners()) {
-                    LOGGER.info(
-                        "[CQ-BATTLE] Winner actor={} players={}",
-                        winner.getClass().getName(),
-                        winner.getPlayerUUIDs()
+                boolean forfeited =
+                    battle.getClass()
+                        .getMethod("getForfeitedBy")
+                        .invoke(battle) != null;
+
+                String battleType = wild
+                    ? "wild"
+                    : trainer
+                        ? "trainer"
+                        : pvp
+                            ? "pvp"
+                            : "other";
+
+                String speciesId = "";
+
+                java.util.Set<String> types =
+                    new java.util.HashSet<>();
+
+                java.util.Set<String> trainerIds =
+                    new java.util.HashSet<>();
+
+                java.util.Set<UUID> winners =
+                    new java.util.HashSet<>();
+
+                java.util.Set<UUID> losers =
+                    new java.util.HashSet<>();
+
+                var actors = new java.util.ArrayList<
+                    com.cobblemon.mod.common.api.battles.model.actor.BattleActor
+                >();
+
+                actors.addAll(event.getWinners());
+                actors.addAll(event.getLosers());
+
+                // Collect unique player UUIDs.
+
+                for (var actor : event.getWinners()) {
+                    winners.addAll(
+                        actor.getPlayerUUIDs()
                     );
                 }
 
-                for (var loser : event.getLosers()) {
-                    LOGGER.info(
-                        "[CQ-BATTLE] Loser actor={} players={}",
-                        loser.getClass().getName(),
-                        loser.getPlayerUUIDs()
+                for (var actor : event.getLosers()) {
+                    losers.addAll(
+                        actor.getPlayerUUIDs()
                     );
-
-                    try {
-                        Object entity = loser.getClass()
-                            .getMethod("getEntity")
-                            .invoke(loser);
-
-                        if (entity == null) {
-                            LOGGER.info(
-                                "[CQ-BATTLE] Loser entity is null"
-                            );
-                            continue;
-                        }
-
-                        LOGGER.info(
-                            "[CQ-BATTLE] Loser entity={}",
-                            entity.getClass().getName()
-                        );
-
-                        try {
-                            Object trainerId = entity.getClass()
-                                .getMethod("getTrainerId")
-                                .invoke(entity);
-
-                            LOGGER.info(
-                                "[CQ-BATTLE] Trainer ID={}",
-                                trainerId
-                            );
-                        } catch (ReflectiveOperationException ex) {
-                            LOGGER.info(
-                                "[CQ-BATTLE] No accessible trainer ID: {}",
-                                ex.toString()
-                            );
-                        }
-
-                    } catch (ReflectiveOperationException ex) {
-                        LOGGER.info(
-                            "[CQ-BATTLE] No accessible loser entity: {}",
-                            ex.toString()
-                        );
-                    }
                 }
 
-                // TEMPORARY WILD POKEMON DIAGNOSTIC
-                try {
-                    var actors = new java.util.ArrayList<
-                        com.cobblemon.mod.common.api.battles.model.actor.BattleActor
-                    >();
+                // Extract wild opponent information.
 
-                    actors.addAll(event.getWinners());
-                    actors.addAll(event.getLosers());
+                if (wild) {
+
+                    int wildPokemonCount = 0;
 
                     for (var actor : actors) {
-                        if (!actor.getClass().getName().equals(
+
+                        if (!actor.getClass()
+                                .getName().equals(
                             "com.cobblemon.mod.common.battles.actor.PokemonBattleActor"
                         )) {
                             continue;
                         }
 
-                        for (var battlePokemon : actor.getPokemonList()) {
-                            var pokemon = battlePokemon.getOriginalPokemon();
+                        for (var battlePokemon
+                                : actor.getPokemonList()) {
 
-                            LOGGER.info(
-                                "[CQ-WILD] Species={}",
-                                pokemon.getSpecies()
+                            wildPokemonCount++;
+
+                            var pokemon =
+                                battlePokemon
+                                    .getOriginalPokemon();
+
+                            if (wildPokemonCount == 1) {
+
+                                speciesId = pokemon
+                                    .getSpecies()
                                     .getResourceIdentifier()
-                            );
+                                    .toString()
+                                    .toLowerCase(
+                                        java.util.Locale.ROOT
+                                    );
 
-                            LOGGER.info(
-                                "[CQ-WILD] Primary type={}",
-                                pokemon.getPrimaryType().getName()
-                            );
+                                types.add(
+                                    pokemon
+                                        .getPrimaryType()
+                                        .getName()
+                                        .toLowerCase(
+                                            java.util.Locale.ROOT
+                                        )
+                                );
 
-                            LOGGER.info(
-                                "[CQ-WILD] Secondary type={}",
-                                pokemon.getSecondaryType() == null
-                                    ? "none"
-                                    : pokemon.getSecondaryType().getName()
-                            );
+                                if (pokemon
+                                        .getSecondaryType()
+                                        != null) {
+
+                                    types.add(
+                                        pokemon
+                                            .getSecondaryType()
+                                            .getName()
+                                            .toLowerCase(
+                                                java.util.Locale.ROOT
+                                            )
+                                    );
+                                }
+                            }
                         }
                     }
 
-                } catch (Exception | LinkageError ex) {
-                    LOGGER.warn(
-                        "[CQ-WILD] Pokemon diagnostic failed",
-                        ex
-                    );
+                    // Do not combine unrelated Pokemon
+                    // species and types in one result.
+                    // Multi-opponent wild battles require
+                    // separate matching support.
+
+                    if (wildPokemonCount > 1) {
+                        speciesId = "";
+                        types.clear();
+                    }
                 }
 
+                // Extract exact NPC trainer IDs.
 
-                LOGGER.info("[CQ-BATTLE] ===== END RESULT =====");
+                if (trainer) {
+
+                    for (var actor : actors) {
+
+                        if (!actor.getPlayerUUIDs()
+                                .isEmpty()) {
+                            continue;
+                        }
+
+                        try {
+                            Object entity = actor
+                                .getClass()
+                                .getMethod("getEntity")
+                                .invoke(actor);
+
+                            if (entity == null) {
+                                continue;
+                            }
+
+                            Object trainerId = entity
+                                .getClass()
+                                .getMethod("getTrainerId")
+                                .invoke(entity);
+
+                            if (trainerId instanceof String id
+                                    && !id.isBlank()) {
+
+                                trainerIds.add(id);
+                            }
+
+                        } catch (
+                                ReflectiveOperationException ex) {
+
+                            // Unsupported trainer actor.
+                            // Any-trainer objectives can
+                            // still use battle classification.
+                        }
+                    }
+                }
+
+                final String resultType = battleType;
+                final String resultSpecies = speciesId;
+
+                final java.util.Set<String> resultTypes =
+                    java.util.Set.copyOf(types);
+
+                final java.util.Set<String> resultTrainerIds =
+                    java.util.Set.copyOf(trainerIds);
+
+                final MinecraftServer server = SERVER;
+
+                Runnable updateProgress = () -> {
+
+                    if (SERVER != server) {
+                        return;
+                    }
+
+                    // Record victories once per player.
+
+                    for (UUID uuid : winners) {
+
+                        if (losers.contains(uuid)) {
+                            continue;
+                        }
+
+                        ServerPlayerEntity player =
+                            server.getPlayerManager()
+                                .getPlayer(uuid);
+
+                        if (player == null) {
+                            continue;
+                        }
+
+                        ProgressStore.recordBattleResult(
+                            player,
+                            resultType,
+                            resultSpecies,
+                            resultTypes,
+                            resultTrainerIds,
+                            true,
+                            forfeited
+                        );
+                    }
+
+                    // Record losses and forfeits.
+
+                    for (UUID uuid : losers) {
+
+                        if (winners.contains(uuid)) {
+                            continue;
+                        }
+
+                        ServerPlayerEntity player =
+                            server.getPlayerManager()
+                                .getPlayer(uuid);
+
+                        if (player == null) {
+                            continue;
+                        }
+
+                        ProgressStore.recordBattleResult(
+                            player,
+                            resultType,
+                            resultSpecies,
+                            resultTypes,
+                            resultTrainerIds,
+                            false,
+                            forfeited
+                        );
+                    }
+                };
+
+                if (server.isOnThread()) {
+                    updateProgress.run();
+                } else {
+                    server.execute(updateProgress);
+                }
 
             } catch (Exception | LinkageError ex) {
+
                 LOGGER.warn(
-                    "[CQ-BATTLE] Diagnostic failed",
+                    "Battle quest tracking failed.",
                     ex
                 );
             }
