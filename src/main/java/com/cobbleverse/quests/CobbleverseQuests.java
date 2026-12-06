@@ -50,6 +50,7 @@ com.cobbleverse.quests.network.QuestSpeciesNetworking
     
     ServerLifecycleEvents.SERVER_STARTING.register(server -> {
         QuestConfig.load();
+        com.cobbleverse.quests.config.JournalTitles.load();
         QuestRotationStore.load();
         ProgressStore.load();
         WALK_REMAINDERS.clear();
@@ -95,6 +96,7 @@ com.cobbleverse.quests.network.QuestSpeciesNetworking
                 })
                 .then(literal("reload").executes(context -> {
                     QuestConfig.load();
+        com.cobbleverse.quests.config.JournalTitles.load();
                     QuestRotationStore.refresh();
                     context.getSource().sendFeedback(() -> Text.literal("Cobbleverse Quests configuration reloaded."), true);
                     return 1;
