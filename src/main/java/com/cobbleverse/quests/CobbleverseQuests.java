@@ -82,6 +82,26 @@ com.cobbleverse.quests.network.QuestSpeciesNetworking
 
     private void registerCommands() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
+            // TEMPORARY TRAINER REGISTRY DIAGNOSTICS
+
+dispatcher.register(
+    literal("questtrainerdebug")
+        .requires(source -> source.hasPermissionLevel(2))
+        .executes(context -> {
+            debugTrainerRegistry(context.getSource().getServer());
+
+            context.getSource().sendFeedback(
+                () -> Text.literal(
+                    "Trainer diagnostics written to server console."
+                ),
+                false
+            );
+
+            return 1;
+        })
+);
+
+// END TEMPORARY TRAINER REGISTRY DIAGNOSTICS
             dispatcher.register(literal("quests").executes(context -> {
                 ServerPlayerEntity player = context.getSource().getPlayerOrThrow();
                 QuestJournalNetworking.openJournal(player);
@@ -103,6 +123,160 @@ com.cobbleverse.quests.network.QuestSpeciesNetworking
                 })));
         });
     }
+
+private static void debugTrainerRegistry(
+        MinecraftServer server) {
+
+    LOGGER.info("[TrainerRegistryDebug] Starting diagnostics");
+
+    // Inspect installed trainer-related mods.
+
+    for (var mod : net.fabricmc.loader.api.FabricLoader
+            .getInstance().getAllMods()) {
+
+        String id = mod.getMetadata().getId();
+
+        if (id.contains("rct") || id.contains("tbcs")) {
+            LOGGER.info(
+                "[TrainerRegistryDebug] Mod={} Version={}",
+                id,
+                mod.getMetadata().getVersion()
+            );
+        }
+    }
+
+    // Inspect the RCT trainer manager.
+
+    try {
+        Class<?> rctClass = Class.forName(
+            "com.gitlab.srcmc.rctmod.RCTMod"
+        );
+
+        Object instance = rctClass
+            .getMethod("getInstance")
+            .invoke(null);
+
+        Object manager = instance.getClass()
+            .getMethod("getTrainerManager")
+            .invoke(instance);
+
+        LOGGER.info(
+            "[TrainerRegistryDebug] Manager={}",
+            manager.getClass().getName()
+        );
+
+        var validator = manager.getClass()
+            .getMethod("isValidId", String.class);
+
+        for (String id : java.util.List.of(
+                "kanto_brock",
+                "kanto_misty",
+                "roy",
+                "rctmod:roy",
+                "tbcs:roy",
+                "nonexistent_quest_test_trainer")) {
+
+            LOGGER.info(
+                "[TrainerRegistryDebug] ID={} Valid={}",
+                id,
+                validator.invoke(manager, id)
+            );
+        }
+
+        for (var method : manager.getClass().getMethods()) {
+
+            String name = method.getName()
+                .toLowerCase(java.util.Locale.ROOT);
+
+            if (name.contains("data")
+                    || name.contains("trainer")
+                    || name.contains("loading")
+                    || name.contains("valid")) {
+
+                LOGGER.info(
+                    "[TrainerRegistryDebug] Manager method={}",
+                    method.toGenericString()
+                );
+            }
+        }
+
+    } catch (Exception | LinkageError ex) {
+
+        LOGGER.warn(
+            "[TrainerRegistryDebug] RCT lookup unavailable",
+            ex
+        );
+    }
+
+    // Inspect the world's custom trainer directory.
+
+    java.nio.file.Path directory = server
+        .getSavePath(net.minecraft.util.WorldSavePath.ROOT)
+        .resolve("trainers");
+
+    LOGGER.info(
+        "[TrainerRegistryDebug] Trainer directory={} Exists={}",
+        directory.toAbsolutePath(),
+        java.nio.file.Files.isDirectory(directory)
+    );
+
+    if (java.nio.file.Files.isDirectory(directory)) {
+
+        try (var files = java.nio.file.Files.list(directory)) {
+
+            files.filter(java.nio.file.Files::isRegularFile)
+                .filter(path -> path.getFileName()
+                    .toString().endsWith(".json"))
+                .sorted()
+                .limit(100)
+                .forEach(path -> {
+
+                    try (var reader =
+                            java.nio.file.Files.newBufferedReader(path)) {
+
+                        var json = com.google.gson.JsonParser
+                            .parseReader(reader)
+                            .getAsJsonObject();
+
+                        String filename = path.getFileName()
+                            .toString();
+
+                        String id = filename.substring(
+                            0, filename.length() - 5
+                        );
+
+                        String name = json.has("name")
+                            ? json.get("name").getAsString()
+                            : id;
+
+                        LOGGER.info(
+                            "[TrainerRegistryDebug] File={} ID={} Name={}",
+                            filename,
+                            id,
+                            name
+                        );
+
+                    } catch (Exception ex) {
+
+                        LOGGER.warn(
+                            "[TrainerRegistryDebug] Cannot read {}",
+                            path.getFileName(),
+                            ex
+                        );
+                    }
+                });
+
+        } catch (Exception ex) {
+
+            LOGGER.warn(
+                "[TrainerRegistryDebug] Directory scan failed",
+                ex
+            );
+        }
+    }
+
+    LOGGER.info("[TrainerRegistryDebug] Diagnostics complete");
+}
 
     private void registerCobblemonEvents() {
 
