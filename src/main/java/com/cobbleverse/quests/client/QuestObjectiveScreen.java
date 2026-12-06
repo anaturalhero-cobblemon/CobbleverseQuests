@@ -99,8 +99,37 @@ public final class QuestObjectiveScreen extends Screen {
     private void text(DrawContext c,String s,int x,int y,int color){c.drawText(textRenderer,safe(s),x,y,color,false);}
     private void center(DrawContext c,String s,int x,int y,int color){text(c,s,x-textRenderer.getWidth(safe(s))/2,y,color);}
     private void right(DrawContext c,String s,int x,int y,int color){text(c,s,x-textRenderer.getWidth(safe(s)),y,color);}
-    private void panel(DrawContext c,int x,int y,int w,int h,int color){c.fill(x,y,x+w,y+h,INK);c.fill(x+2,y+2,x+w-2,y+h-2,color);}
-    private void button(DrawContext c,String s,int x,int y,int w,int h,boolean enabled,double mx,double my){panel(c,x,y,w,h,!enabled?DISABLED:hit(mx,my,x,y,w,h)?GOLD:LIGHT_BLUE);center(c,fit(s,w-8),x+w/2,y+(h-8)/2,enabled?INK:MUTED);}
+    private void panel(DrawContext c,int x,int y,int w,int h,int color){
+    c.fill(x,y,x+w,y+h,INK);
+    c.fill(x+2,y+2,x+w-2,y+h-2,color);
+}
+
+private void borderedPanel(DrawContext c,int x,int y,int w,int h,int outer,int inner,int fill){
+    c.fill(x,y,x+w,y+h,outer);
+    c.fill(x+1,y+1,x+w-1,y+h-1,inner);
+    c.fill(x+3,y+3,x+w-3,y+h-3,fill);
+}
+
+private void button(DrawContext c,String s,int x,int y,int w,int h,boolean enabled,double mx,double my){
+    int fill = switch(s){
+        case "SAVE OBJECTIVE", "+ ADD CONDITION GROUP" -> 0xFF85C36C;
+        case "X", "REMOVE", "DISCARD" -> 0xFFF4A59B;
+        default -> LIGHT_BLUE;
+    };
+
+    int buttonFill = !enabled
+        ? DISABLED
+        : hit(mx,my,x,y,w,h) ? GOLD : fill;
+
+    borderedPanel(
+        c,x,y,w,h,
+        QuestUiStyle.shade(buttonFill,0.65f),
+        QuestUiStyle.shade(buttonFill,1.15f),
+        buttonFill
+    );
+
+    center(c,fit(s,w-8),x+w/2,y+(h-8)/2,enabled?INK:MUTED);
+}
     private String label(ConditionKind kind,String id){
         if(kind==ConditionKind.SPECIES){
             if(QuestSpeciesClient.isReady())for(var entry:QuestSpeciesClient.getCatalog())if(id.equals(entry.id()))return entry.name();
@@ -240,7 +269,7 @@ c.drawText(
             if(catching()){
                 right(c,draft.getGroupCount()+"/"+QuestObjectiveValidator.MAX_GROUPS+" groups | "+draft.getTotalValues()+"/"+QuestObjectiveValidator.MAX_TOTAL_VALUES+" values",444,120,BLUE);
                 match(c,"ANY (OR)",16,"ANY",mx,my);match(c,"ALL (AND)",234,"ALL",mx,my);
-                panel(c,16,LIST_Y,428,100,WHITE);
+                borderedPanel(c,16,LIST_Y,428,100,BLUE,0xFFC5E5F3,WHITE);
                 if(draft.getGroupCount()==0)center(c,"Any Pokemon species qualifies.",230,202,BLUE);
                 for(int row=0;row<VISIBLE&&scroll+row<draft.getGroupCount();row++){
                     int i=scroll+row,y=LIST_Y+3+row*ROW_H;ConditionGroup g=draft.getGroup(i);
@@ -252,7 +281,7 @@ c.drawText(
                 c.fill(436,LIST_Y+3,441,LIST_Y+97,DISABLED);
                 if(maxScroll()>0){int h=94*VISIBLE/draft.getGroupCount();int y=LIST_Y+3+(94-h)*scroll/maxScroll();c.fill(436,y,441,y+h,BLUE);}
             }else{
-                panel(c,16,134,428,124,WHITE);center(c,draft.getObjective()==Objective.RETRIEVAL?"EDIT REQUIREMENTS USING ITEMS":"NO POKEMON CONDITIONS REQUIRED",230,180,BLUE);
+                borderedPanel(c,16,134,428,124,BLUE,0xFFC5E5F3,WHITE);center(c,draft.getObjective()==Objective.RETRIEVAL?"EDIT REQUIREMENTS USING ITEMS":"NO POKEMON CONDITIONS REQUIRED",230,180,BLUE);
                 center(c,"This objective uses a required quantity.",230,198,MUTED);
             }
             button(c,"+ ADD CONDITION GROUP",16,264,428,20,editable()&&draft.canAddGroup(),mx,my);
@@ -270,10 +299,22 @@ if (quantity != null && quantity.visible) {
     quantity.render(c, mouseX, mouseY, delta);
 }
     }
-    private void match(DrawContext c,String title,int x,String mode,double mx,double my){
-        panel(c,x,134,210,20,mode.equals(draft.getMatchMode())?GOLD:editable()&&hit(mx,my,x,134,210,20)?LIGHT_BLUE:DISABLED);
-        center(c,title,x+105,140,INK);
-    }
+private void match(DrawContext c,String title,int x,String mode,double mx,double my){
+    boolean selected = mode.equals(draft.getMatchMode());
+
+    int fill = !editable()
+        ? DISABLED
+        : selected ? GOLD : LIGHT_BLUE;
+
+    borderedPanel(
+        c,x,134,210,20,
+        QuestUiStyle.shade(fill,0.65f),
+        QuestUiStyle.shade(fill,1.15f),
+        fill
+    );
+
+    center(c,title,x+105,140,editable()?INK:MUTED);
+}
     private void renderModal(DrawContext c,double mx,double my){
         c.fill(0,0,W,H,0x99000000);panel(c,42,70,376,210,CREAM);
         String heading=switch(modal){case ADD->"ADD CONDITION GROUP";case REMOVE->"REMOVE CONDITION GROUP?";case DISCARD->"DISCARD UNSAVED CHANGES?";case PREVIEW->"FULL OBJECTIVE PREVIEW";default->"";};
