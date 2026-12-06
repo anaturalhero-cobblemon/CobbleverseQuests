@@ -102,7 +102,7 @@ dropdown=new QuestDropdown(16,90,316,22,List.of(
 
             trainerIdField=new TextFieldWidget(
                 textRenderer,
-                sx(30),sy(181),
+                sx(30),sy(209),
                 size(400),size(18),
                 Text.literal("Trainer ID")
             );
@@ -134,7 +134,7 @@ dropdown=new QuestDropdown(16,90,316,22,List.of(
 
             trainerNameField=new TextFieldWidget(
                 textRenderer,
-                sx(30),sy(225),
+                sx(30),sy(251),
                 size(400),size(18),
                 Text.literal("Trainer display name")
             );
@@ -320,6 +320,35 @@ private void button(DrawContext c,String s,int x,int y,int w,int h,boolean enabl
     center(
         c,label,x+w/2,y+(h-8)/2,
         editable()?INK:MUTED
+    );
+}
+    private void trainerSourceButton(
+        DrawContext c,
+        String label,
+        String source,
+        int x,
+        int y,
+        int w,
+        int h) {
+
+    boolean selected =
+        source.equals(draft.getTrainerSource());
+
+    int fill = selected
+        ? GOLD
+        : editable() ? LIGHT_BLUE : DISABLED;
+
+    borderedPanel(
+        c,x,y,w,h,
+        QuestUiStyle.shade(fill,0.65f),
+        QuestUiStyle.shade(fill,1.15f),
+        fill
+    );
+
+    center(
+        c,label,
+        x+w/2,y+(h-8)/2,
+        editable() || selected ? INK : MUTED
     );
 }
     private void winModeButton(
@@ -619,12 +648,72 @@ if(catching()){
             230,218,INK
         );
 
-    }else{
+}else{
+
+    text(
+        c,"TRAINER SOURCE",
+        26,164,INK
+    );
+
+    trainerSourceButton(
+        c,"ANY SOURCE","ANY",
+        26,176,132,18
+    );
+
+    trainerSourceButton(
+        c,"RCT","RCT",
+        164,176,132,18
+    );
+
+    trainerSourceButton(
+        c,"TBCS","TBCS",
+        302,176,132,18
+    );
+
+    text(
+        c,"TRAINER ID",
+        26,196,INK
+    );
+
+    panel(
+        c,26,206,408,22,
+        editable()?0xFF000000:DISABLED
+    );
+
+    text(
+        c,"DISPLAY NAME (OPTIONAL)",
+        26,238,INK
+    );
+
+    panel(
+        c,26,248,408,22,
+        editable()?0xFF000000:DISABLED
+    );
+
+    if(trainerIdField==null){
 
         text(
-            c,"TRAINER ID",
-            26,166,INK
+            c,
+            fit(draft.getTrainerTarget(),392),
+            30,213,INK
         );
+    }
+
+    if(trainerNameField==null){
+
+        text(
+            c,
+            fit(draft.getTrainerDisplayName(),392),
+            30,255,INK
+        );
+    }
+
+    center(
+        c,
+        "Trainer ID must match the selected source.",
+        230,274,MUTED
+    );
+}
 
         panel(
             c,26,178,408,22,
@@ -873,7 +962,29 @@ if(draft!=null&&hit(mx,my,124,346,118,22)){show(Modal.PREVIEW);return true;}
     }
 }
 if(editable()&&draft.isTrainerBattle()){
+    if(specificTrainer()){
 
+        if(hit(mx,my,26,176,132,18)){
+
+            clearInputFocus();
+            report(draft.setTrainerSource("ANY"));
+            return true;
+        }
+
+        if(hit(mx,my,164,176,132,18)){
+
+            clearInputFocus();
+            report(draft.setTrainerSource("RCT"));
+            return true;
+        }
+
+        if(hit(mx,my,302,176,132,18)){
+
+            clearInputFocus();
+            report(draft.setTrainerSource("TBCS"));
+            return true;
+        }
+    }
     if(hit(mx,my,16,134,210,20)){
 
         report(draft.setTrainerTarget("*"));
@@ -925,12 +1036,12 @@ if(
 boolean trainerIdHit =
     trainerIdField!=null
     &&trainerIdField.visible
-    &&hit(mx,my,26,178,408,22);
+    &&hit(mx,my,26,206,408,22);
 
 boolean trainerNameHit =
     trainerNameField!=null
     &&trainerNameField.visible
-    &&hit(mx,my,26,222,408,22);
+    &&hit(mx,my,26,248,408,22);
 
 if(!quantityHit&&!trainerIdHit&&!trainerNameHit){
     clearInputFocus();
