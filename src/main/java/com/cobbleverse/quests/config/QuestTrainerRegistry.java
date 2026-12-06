@@ -146,6 +146,15 @@ private static List<TrainerEntry> prepareCatalog(
 // RCT TRAINER CATALOG
 // --------------------------------------------------
 
+// --------------------------------------------------
+// TRAINER CATALOG REFRESH
+// --------------------------------------------------
+
+public static List<TrainerEntry> refreshTrainerCatalog() {
+
+    return getTrainerCatalog();
+}
+
 public static List<TrainerEntry> getTrainerCatalog() {
 
     List<TrainerEntry> entries = new ArrayList<>();
