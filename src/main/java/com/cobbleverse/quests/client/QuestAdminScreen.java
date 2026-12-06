@@ -22,7 +22,7 @@ import java.util.Locale;
 public final class QuestAdminScreen extends Screen {
 
     private static final int W = 420;
-    private static final int H = 268;
+    private static final int H = 294;
 
     private static final int INK = 0xFF403D45;
     private static final int CREAM = 0xFFFFF8DC;
@@ -80,6 +80,7 @@ public final class QuestAdminScreen extends Screen {
         5_000_000_000L;
 
     private List<QuestDefinition> quests;
+    private List<String> activeIds = List.of();
 
     private int tab = 0;
     private int selected = 0;
@@ -154,6 +155,7 @@ public void requireRefresh() {
     
     public void applyAdminData(AdminData data) {
 
+        activeIds = data.activeIds() == null ? List.of() : List.copyOf(data.activeIds());
         updateQuests(data.quests());
 
         awaitingResponse = false;
@@ -927,7 +929,7 @@ private void openEditor() {
                 rightText(
                     context,
                     quest.enabled
-                        ? "ENABLED"
+                        ? (activeIds.contains(quest.id) ? "ACTIVE" : "ENABLED")
                         : "DISABLED",
                     404, y + 4,
                     quest.enabled
@@ -1039,7 +1041,7 @@ drawText(
 
 drawButton(
     context,
-"EDIT / O",
+"EDIT DETAILS",
 ACTION_X, ACTION_Y,
     ACTION_W, ACTION_H,
     CREAM,
@@ -1083,10 +1085,14 @@ ACTION_X, ACTION_Y,
             mx, my
         );
 
+        drawButton(context,"OBJECTIVE",16,248,94,20,CREAM,available,mx,my);
+        drawButton(context,"ITEMS",114,248,94,20,CREAM,available,mx,my);
+        drawButton(context,"REWARDS",212,248,94,20,CREAM,available,mx,my);
+        drawButton(context,"FORCE ACTIVE",310,248,94,20,GOLD,available && quest.enabled && !activeIds.contains(quest.id) && !"event".equals(quest.period),mx,my);
         drawText(
             context,
             trim(statusMessage, 380),
-            16, 248,
+            16, 273,
             statusSuccess
                 ? 0xFF315D37
                 : 0xFF922E27
@@ -1301,6 +1307,15 @@ ACTION_X, ACTION_Y,
 
         QuestDefinition quest = selectedQuest();
 
+        if (inside(mx,my,16,248,388,20)) {
+            if (quest != null && mutationsAvailable() && client != null) {
+                int i = (int)(mx-16)/98;
+                if (i==0) client.setScreen(new QuestObjectiveScreen(this,quest));
+                else if(i==1 || i==2) client.setScreen(new QuestItemEditor(this,quest,i==2));
+                else if(quest.enabled && !activeIds.contains(quest.id) && !"event".equals(quest.period)) sendMutation("force_activate",quest.id,quest.period,QuestAdminNetworking.revision(quest));
+            }
+            return true;
+        }
         for (int i = 0; i < 4; i++) {
 
             if (!inside(

@@ -118,7 +118,7 @@ public final class QuestObjectiveScreen extends Screen {
             case BATTLE -> "Win "+n+" Pokemon battles.";
             case WALK -> "Travel "+n+" blocks on foot.";
             case BREAK -> "Break "+n+" blocks.";
-            case RETRIEVAL -> "Turn in required items (Step 28).";
+            case RETRIEVAL -> "Turn in required items (Items editor).";
         };
     }
     private String status(){
@@ -160,7 +160,7 @@ public final class QuestObjectiveScreen extends Screen {
                 c.fill(436,LIST_Y+3,441,LIST_Y+97,DISABLED);
                 if(maxScroll()>0){int h=94*VISIBLE/draft.getGroupCount();int y=LIST_Y+3+(94-h)*scroll/maxScroll();c.fill(436,y,441,y+h,BLUE);}
             }else{
-                panel(c,16,134,428,124,WHITE);center(c,draft.isRetrievalLocked()?"ITEM REQUIREMENTS - STEP 28":"NO POKEMON CONDITIONS REQUIRED",230,180,BLUE);
+                panel(c,16,134,428,124,WHITE);center(c,draft.getObjective()==Objective.RETRIEVAL?"EDIT REQUIREMENTS USING ITEMS":"NO POKEMON CONDITIONS REQUIRED",230,180,BLUE);
                 center(c,"This objective uses a required quantity.",230,198,MUTED);
             }
             button(c,"+ ADD CONDITION GROUP",16,264,428,20,editable()&&draft.canAddGroup(),mx,my);

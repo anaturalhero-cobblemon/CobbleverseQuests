@@ -91,7 +91,9 @@ ClientPlayNetworking.registerGlobalReceiver(
 
 context.client().execute(() -> {
 
-if (context.client().currentScreen
+if (context.client().currentScreen instanceof QuestItemEditor itemEditor) {
+    itemEditor.applyAdminData(data);
+} else if (context.client().currentScreen
         instanceof QuestObjectiveScreen objectiveEditor) {
 
     objectiveEditor.applyAdminData(data);
@@ -108,9 +110,9 @@ if (context.client().currentScreen
 
     } else if (data.openScreen()) {
 
-        context.client().setScreen(
-            new QuestAdminScreen(data.quests())
-        );
+        QuestAdminScreen opened = new QuestAdminScreen(data.quests());
+        opened.applyAdminData(data);
+        context.client().setScreen(opened);
     }
 });
     }

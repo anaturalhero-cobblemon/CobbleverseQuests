@@ -429,6 +429,8 @@ public final class QuestObjectiveDraft {
             return;
         }
 
+        if ("*".equals(original.target) && ("catch_species".equals(originalId) || "catch_type".equals(originalId))) return;
+
         // Convert legacy single-species catches.
 
         if ("catch_species".equals(originalId)) {
@@ -589,14 +591,12 @@ public final class QuestObjectiveDraft {
 
     public boolean isRetrievalLocked() {
 
-        return originalObjective
-            == Objective.RETRIEVAL;
+        return false;
     }
 
     public boolean isEditable() {
 
-        return !originallyEnabled
-            && !isRetrievalLocked();
+        return !originallyEnabled;
     }
 
     private Result editingPermission() {
@@ -656,7 +656,7 @@ public final class QuestObjectiveDraft {
 
             return failure(
                 "Retrieval objectives will be "
-                    + "available in Step 28."
+                    + "edited through the Items button."
             );
         }
 
@@ -1187,6 +1187,7 @@ public final class QuestObjectiveDraft {
             return permission;
         }
 
+        if (objective == Objective.RETRIEVAL) return failure("Use Items to edit retrieval requirements, or select another objective.");
         int required = getRequired();
 
         if (required < 1) {
