@@ -70,6 +70,54 @@ public final class QuestMatcher {
         };
     }
 
+    // Matching for wild Pokemon battle objectives.
+    // Used for both victories and streak resets.
+
+    public static boolean matchesWildBattle(
+            QuestDefinition quest,
+            String speciesId,
+            Set<String> types) {
+
+        if (quest == null
+                || quest.objective == null
+                || speciesId == null
+                || speciesId.isBlank()) {
+
+            return false;
+        }
+
+        String objective = quest.objective
+            .trim()
+            .toLowerCase(Locale.ROOT);
+
+        if (!"battle_wild".equals(objective)) {
+
+            return false;
+        }
+
+        if (!"*".equals(quest.target)) {
+
+            return false;
+        }
+
+        // No conditions means any wild Pokemon.
+
+        if (quest.conditions == null
+                || quest.conditions.isEmpty()) {
+
+            return true;
+        }
+
+        // Reuse existing species and type matching.
+
+        return matchesPokemon(
+            quest,
+            speciesId,
+            types
+        );
+    }
+
+
     // Values inside each group use OR.
     // ANY and ALL control matching between groups.
 
