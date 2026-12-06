@@ -47,6 +47,12 @@ public final class QuestJournalClient
     @Override
     public void onInitializeClient() {
 
+        // Register administrative Pokemon catalog
+        // networking and connection lifecycle.
+
+        QuestSpeciesClient.register();
+
+
         // Customizable Minecraft keybind.
 
         journalKey = KeyBindingHelper.registerKeyBinding(
