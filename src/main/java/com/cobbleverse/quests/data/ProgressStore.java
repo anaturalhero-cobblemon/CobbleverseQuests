@@ -516,8 +516,20 @@ public final class ProgressStore {
                 : QuestRotationStore.active()
         ) {
 
+
             if (!quest.objective.equalsIgnoreCase(
                     objective)) {
+
+                continue;
+            }
+
+            // Consecutive battle objectives must use
+            // the dedicated battle progress handler.
+
+            if ("battle_win".equalsIgnoreCase(
+                    objective)
+                    && "CONSECUTIVE".equals(
+                        quest.winCondition)) {
 
                 continue;
             }
@@ -527,6 +539,7 @@ public final class ProgressStore {
 
                 continue;
             }
+
 
             if (!quest.target.equals("*")
                     && !quest.target.equalsIgnoreCase(
@@ -664,6 +677,183 @@ public final class ProgressStore {
             save();
         }
     }
+
+    // --------------------------------------------------
+    // BATTLE QUEST PROGRESS
+    // --------------------------------------------------
+
+    public static synchronized void recordBattleResult(
+            ServerPlayerEntity player,
+            String battleType,
+            String speciesId,
+            Set<String> types,
+            Set<String> trainerIds,
+            boolean won,
+            boolean forfeited) {
+
+        if (!progressReady || player == null) {
+            return;
+        }
+
+        PlayerProgress progress =
+            get(player.getUuid());
+
+        resetIfNeeded(progress);
+
+        boolean changed = false;
+
+        for (QuestDefinition quest
+                : QuestRotationStore.active()) {
+
+            if (quest.objective == null) {
+                continue;
+            }
+
+            boolean consecutive =
+                "CONSECUTIVE".equals(
+                    quest.winCondition
+                );
+
+            boolean matches = false;
+
+            switch (quest.objective
+                    .toLowerCase(Locale.ROOT)) {
+
+                case "battle_win" -> {
+
+                    // General battle objectives.
+                    matches = "*".equals(
+                        quest.target
+                    );
+                }
+
+                case "battle_wild" -> {
+
+                    matches =
+                        "wild".equals(battleType)
+                        && QuestMatcher.matchesWildBattle(
+                            quest,
+                            speciesId,
+                            types
+                        );
+                }
+
+                case "battle_trainer" -> {
+
+                    if ("trainer".equals(battleType)) {
+
+                        matches =
+                            "*".equals(quest.target)
+                            || (trainerIds != null
+                                && trainerIds.contains(
+                                    quest.target
+                                ));
+                    }
+                }
+
+                default -> {
+                    continue;
+                }
+            }
+
+            if (!matches) {
+                continue;
+            }
+
+            Map<String, Integer> bucket =
+                bucket(progress, quest.period);
+
+            int before = bucket.getOrDefault(
+                quest.id,
+                0
+            );
+
+            // Completed objectives remain completed.
+
+            if (before >= quest.required) {
+                continue;
+            }
+
+            int after = before;
+
+            if (won) {
+
+                // Preserve legacy general total wins.
+                // New objectives and streaks do not
+                // advance on forfeited victories.
+
+                boolean legacyTotal =
+                    "battle_win".equalsIgnoreCase(
+                        quest.objective
+                    )
+                    && !consecutive;
+
+                if (!forfeited || legacyTotal) {
+
+                    after = Math.min(
+                        quest.required,
+                        before + 1
+                    );
+                }
+
+            } else if (consecutive) {
+
+                // Only matching incomplete streaks
+                // are reset by losses or forfeits.
+
+                after = 0;
+            }
+
+            if (after == before) {
+                continue;
+            }
+
+            bucket.put(
+                quest.id,
+                after
+            );
+
+            changed = true;
+
+            if (after == quest.required) {
+
+                player.sendMessage(
+                    Text.literal(
+                        "§aQuest complete: §f"
+                            + quest.title
+                            + " §7— use /quests "
+                            + "to claim your reward."
+                    ),
+                    false
+                );
+
+            } else if (consecutive
+                    && after == 0
+                    && before > 0) {
+
+                player.sendMessage(
+                    Text.literal(
+                        "§cQuest win streak reset: §f"
+                            + quest.title
+                            + " §7("
+                            + before
+                            + "/"
+                            + quest.required
+                            + ")"
+                    ),
+                    false
+                );
+            }
+        }
+
+        // Save once per player battle result,
+        // even if multiple quests were updated.
+
+        if (changed) {
+            save();
+        }
+    }
+
 
     // --------------------------------------------------
     // PROGRESS DISPLAY
