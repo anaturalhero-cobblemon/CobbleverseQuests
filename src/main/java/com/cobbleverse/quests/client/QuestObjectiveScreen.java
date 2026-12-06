@@ -361,8 +361,32 @@ if(catching()){
         );
     }
                 match(c,"ANY (OR)",16,"ANY",mx,my);match(c,"ALL (AND)",234,"ALL",mx,my);
-                borderedPanel(c,16,LIST_Y,428,100,BLUE,0xFFC5E5F3,WHITE);
-                if(draft.getGroupCount()==0)center(c,"Any Pokemon species qualifies.",230,202,BLUE);
+                borderedPanel(c,16,LIST_Y,428,100,BLUE,0xFFC5E5F3,0xFFFFFFFF);
+                if(draft.getGroupCount()==0){
+
+    if(draft.isWildBattle()){
+
+        center(
+            c,
+            "Any wild Pokemon qualifies.",
+            230,195,BLUE
+        );
+
+        center(
+            c,
+            "Add conditions to restrict eligible opponents.",
+            230,211,MUTED
+        );
+
+    }else{
+
+        center(
+            c,
+            "Any Pokemon species qualifies.",
+            230,202,BLUE
+        );
+    }
+}
                 for(int row=0;row<VISIBLE&&scroll+row<draft.getGroupCount();row++){
                     int i=scroll+row,y=LIST_Y+3+row*ROW_H;ConditionGroup g=draft.getGroup(i);
                     c.fill(20,y,432,y+30,ROW);
@@ -426,7 +450,41 @@ if(catching()){
     }
 }
             
-            button(c,"+ ADD CONDITION GROUP",16,264,428,20,editable()&&draft.canAddGroup(),mx,my);
+            if(draft.isWildBattle()){
+
+    text(
+        c,
+        "CONDITION GROUPS",
+        16,260,INK
+    );
+
+    right(
+        c,
+        draft.getGroupCount()+"/"
+            +QuestObjectiveValidator.MAX_GROUPS
+            +" groups | "
+            +draft.getTotalValues()+"/"
+            +QuestObjectiveValidator.MAX_TOTAL_VALUES
+            +" values",
+        444,260,BLUE
+    );
+
+    button(
+        c,"+ ADD CONDITION GROUP",
+        16,271,428,16,
+        editable()&&draft.canAddGroup(),
+        mx,my
+    );
+
+}else{
+
+    button(
+        c,"+ ADD CONDITION GROUP",
+        16,264,428,20,
+        editable()&&draft.canAddGroup(),
+        mx,my
+    );
+}
             // Objective preview panel.
 borderedPanel(c,16,290,428,36,BLUE,0xFFC5E5F3,0xFFFFFFFF);
 
@@ -530,7 +588,19 @@ if(draft!=null&&hit(mx,my,124,346,118,22)){show(Modal.PREVIEW);return true;}
             if(editable()&&catching()){
                 if(hit(mx,my,16,134,210,20)){clearInputFocus();report(draft.setMatchMode("ANY"));return true;}
                 if(hit(mx,my,234,134,210,20)){clearInputFocus();report(draft.setMatchMode("ALL"));return true;}
-                if(hit(mx,my,16,264,428,20)&&draft.canAddGroup()){show(Modal.ADD);return true;}
+                int addGroupY =
+    draft.isWildBattle()?271:264;
+
+int addGroupHeight =
+    draft.isWildBattle()?16:20;
+
+if(
+    hit(mx,my,16,addGroupY,428,addGroupHeight)
+    &&draft.canAddGroup()
+){
+    show(Modal.ADD);
+    return true;
+}
                 for(int row=0;row<VISIBLE&&scroll+row<draft.getGroupCount();row++){
                     int i=scroll+row,ry=LIST_Y+3+row*ROW_H;
                     if(hit(mx,my,326,ry+4,48,22)){openSelector(draft.getGroup(i).kind(),i);return true;}
