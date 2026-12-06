@@ -213,6 +213,100 @@ CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, event -> {
                 actors.addAll(event.getWinners());
                 actors.addAll(event.getLosers());
 
+// TEMPORARY TBCS DIAGNOSTICS
+
+LOGGER.info(
+    "[TrainerDebug] Battle class={} PvW={} PvN={} PvP={} Forfeited={}",
+    battle.getClass().getName(),
+    wild,
+    trainer,
+    pvp,
+    forfeited
+);
+
+for (var actor : actors) {
+
+    LOGGER.info(
+        "[TrainerDebug] Actor={} Players={} Winner={}",
+        actor.getClass().getName(),
+        actor.getPlayerUUIDs(),
+        event.getWinners().contains(actor)
+    );
+
+    if (actor.getPlayerUUIDs().iterator().hasNext()) {
+        continue;
+    }
+
+    try {
+        Object entity = actor.getClass()
+            .getMethod("getEntity")
+            .invoke(actor);
+
+        LOGGER.info(
+            "[TrainerDebug] Entity={}",
+            entity == null
+                ? "null"
+                : entity.getClass().getName()
+        );
+
+        if (entity != null) {
+            try {
+                Object id = entity.getClass()
+                    .getMethod("getTrainerId")
+                    .invoke(entity);
+
+                LOGGER.info(
+                    "[TrainerDebug] Entity Trainer ID={}",
+                    id
+                );
+            } catch (ReflectiveOperationException ex) {
+                LOGGER.info(
+                    "[TrainerDebug] Entity Trainer ID unavailable"
+                );
+            }
+        }
+
+    } catch (ReflectiveOperationException ex) {
+        LOGGER.info(
+            "[TrainerDebug] Actor entity unavailable"
+        );
+    }
+
+    try {
+        Object id = actor.getClass()
+            .getMethod("getTrainerId")
+            .invoke(actor);
+
+        LOGGER.info(
+            "[TrainerDebug] Actor Trainer ID={}",
+            id
+        );
+    } catch (ReflectiveOperationException ex) {
+        LOGGER.info(
+            "[TrainerDebug] Actor Trainer ID unavailable"
+        );
+    }
+
+    for (var method : actor.getClass().getMethods()) {
+
+        String methodName = method.getName()
+            .toLowerCase(java.util.Locale.ROOT);
+
+        if (methodName.contains("trainer")
+                || methodName.contains("source")
+                || methodName.contains("entity")
+                || methodName.contains("name")) {
+
+            LOGGER.info(
+                "[TrainerDebug] Available method={}",
+                method.toGenericString()
+            );
+        }
+    }
+}
+
+// END TEMPORARY TBCS DIAGNOSTICS
+
                 // Collect unique player UUIDs.
 
                 for (var actor : event.getWinners()) {
