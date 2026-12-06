@@ -18,7 +18,7 @@ import java.util.Objects;
 
 /** Objective editor with server-authoritative persistence. */
 public final class QuestObjectiveScreen extends Screen {
-    private static final int W=460,H=350;
+    private static final int W=460,H=378;
     private static final int INK=0xFF403D45, CREAM=0xFFFFF8DC, RED=0xFFE55A39,
         DARK_RED=0xFFB84532, GOLD=0xFFF7DC89, BLUE=0xFF527C91,
         LIGHT_BLUE=0xFFA6C8D6, WHITE=0xFFFFFDF1, DISABLED=0xFFD5D8D4,
@@ -285,12 +285,23 @@ c.drawText(
                 center(c,"This objective uses a required quantity.",230,198,MUTED);
             }
             button(c,"+ ADD CONDITION GROUP",16,264,428,20,editable()&&draft.canAddGroup(),mx,my);
-            text(c,fit(preview(),428),16,288,INK);
+            // Objective preview panel.
+borderedPanel(c,16,290,428,36,BLUE,0xFFC5E5F3,CREAM);
+
+c.drawText(
+    textRenderer,
+    Text.literal("OBJECTIVE PREVIEW")
+        .formatted(net.minecraft.util.Formatting.BOLD),
+    25,297,INK,false
+);
+
+text(c,fit(preview(),410),25,310,INK);
         }else{panel(c,16,90,428,168,WHITE);int y=104;for(var line:textRenderer.wrapLines(Text.literal(safe(initializationError)),396)){if(y>242)break;c.drawText(textRenderer,line,28,y,INK,false);y+=12;}}
-        text(c,fit(status(),428),16,301,error||!editable()||(draft!=null&&!draft.validate().valid())?DARK_RED:BLUE);
-        button(c,"BACK",16,318,100,22,!saving,mx,my);
-        button(c,"FULL PREVIEW",124,318,118,22,draft!=null,mx,my);
-        button(c,"SAVE OBJECTIVE",314,318,130,22,canSave(),mx,my);
+text(c,fit(status(),428),16,332,error||!editable()||(draft!=null&&!draft.validate().valid())?DARK_RED:BLUE);
+
+button(c,"BACK",16,346,100,22,!saving,mx,my);
+button(c,"FULL PREVIEW",124,346,118,22,draft!=null,mx,my);
+button(c,"SAVE OBJECTIVE",314,346,130,22,canSave(),mx,my);
         if(dropdown!=null&&modal==Modal.NONE)dropdown.renderMenu(c,textRenderer,draft.getObjective().name(),mx,my);
         if(modal!=Modal.NONE)renderModal(c,mx,my);
        c.getMatrices().pop();
@@ -357,9 +368,9 @@ private void match(DrawContext c,String title,int x,String mode,double mx,double
         }
         if(dropdown!=null&&dropdown.mouseClicked(mx,my,b,editable(),draft.getObjective().name())){clearInputFocus();return true;}
         if(b==0){
-            if(hit(mx,my,16,318,100,22)){close();return true;}
-            if(hit(mx,my,314,318,130,22)){saveObjective();return true;}
-            if(draft!=null&&hit(mx,my,124,318,118,22)){show(Modal.PREVIEW);return true;}
+if(hit(mx,my,16,346,100,22)){close();return true;}
+if(hit(mx,my,314,346,130,22)){saveObjective();return true;}
+if(draft!=null&&hit(mx,my,124,346,118,22)){show(Modal.PREVIEW);return true;}
             if(editable()&&catching()){
                 if(hit(mx,my,16,134,210,20)){clearInputFocus();report(draft.setMatchMode("ANY"));return true;}
                 if(hit(mx,my,234,134,210,20)){clearInputFocus();report(draft.setMatchMode("ALL"));return true;}
