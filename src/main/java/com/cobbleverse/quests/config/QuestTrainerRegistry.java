@@ -1,0 +1,154 @@
+package com.cobbleverse.quests.config;
+
+import com.cobbleverse.quests.CobbleverseQuests;
+import net.fabricmc.loader.api.FabricLoader;
+
+public final class QuestTrainerRegistry {
+
+    public enum Lookup {
+        FOUND,
+        NOT_FOUND,
+        UNAVAILABLE
+    }
+
+    private QuestTrainerRegistry() {}
+
+    public static Lookup lookupRCT(String id) {
+
+        if (!FabricLoader.getInstance()
+                .isModLoaded("rctmod")) {
+
+            return Lookup.UNAVAILABLE;
+        }
+
+        try {
+
+            Class<?> rctClass = Class.forName(
+                "com.gitlab.srcmc.rctmod.api.RCTMod"
+            );
+
+            Object rct = rctClass
+                .getMethod("getInstance")
+                .invoke(null);
+
+            Object manager = rctClass
+                .getMethod("getTrainerManager")
+                .invoke(rct);
+
+            boolean loading = Boolean.TRUE.equals(
+                manager.getClass()
+                    .getMethod("isLoading")
+                    .invoke(manager)
+            );
+
+            if (loading) {
+                return Lookup.UNAVAILABLE;
+            }
+
+            boolean valid = Boolean.TRUE.equals(
+                manager.getClass()
+                    .getMethod("isValidId", String.class)
+                    .invoke(manager, id)
+            );
+
+            return valid
+                ? Lookup.FOUND
+                : Lookup.NOT_FOUND;
+
+        } catch (Exception | LinkageError ex) {
+
+            CobbleverseQuests.LOGGER.debug(
+                "RCT trainer registry unavailable.",
+                ex
+            );
+
+            return Lookup.UNAVAILABLE;
+        }
+    }
+
+    public static Lookup lookupTBCS(String id) {
+
+        if (id == null || !id.startsWith("tbcs:")) {
+            return Lookup.NOT_FOUND;
+        }
+
+        if (!FabricLoader.getInstance()
+                .isModLoaded("tbcs")) {
+
+            return Lookup.UNAVAILABLE;
+        }
+
+        try {
+
+            Class<?> tbcsClass = Class.forName(
+                "com.gitlab.srcmc.tbcs.api.TBCS"
+            );
+
+            Object tbcs = tbcsClass
+                .getMethod("getInstance")
+                .invoke(null);
+
+            Object registry = tbcsClass
+                .getMethod("getTrainerRegistry")
+                .invoke(tbcs);
+
+            Object trainer = registry.getClass()
+                .getMethod("getById", String.class)
+                .invoke(registry, id);
+
+            return trainer != null
+                ? Lookup.FOUND
+                : Lookup.NOT_FOUND;
+
+        } catch (Exception | LinkageError ex) {
+
+            CobbleverseQuests.LOGGER.debug(
+                "TBCS trainer registry unavailable.",
+                ex
+            );
+
+            return Lookup.UNAVAILABLE;
+        }
+    }
+
+    public static Lookup lookup(
+            String source,
+            String id) {
+
+        if (source == null || id == null) {
+            return Lookup.NOT_FOUND;
+        }
+
+        return switch (source) {
+
+            case "RCT" -> lookupRCT(id);
+
+            case "TBCS" -> lookupTBCS(id);
+
+            case "ANY" -> {
+
+                Lookup rct = lookupRCT(id);
+
+                if (rct == Lookup.FOUND) {
+                    yield Lookup.FOUND;
+                }
+
+                Lookup tbcs = lookupTBCS(id);
+
+                if (tbcs == Lookup.FOUND) {
+                    yield Lookup.FOUND;
+                }
+
+                if (rct == Lookup.UNAVAILABLE
+                        || tbcs == Lookup.UNAVAILABLE) {
+
+                    yield Lookup.UNAVAILABLE;
+                }
+
+                yield Lookup.NOT_FOUND;
+            }
+
+            default -> Lookup.NOT_FOUND;
+        };
+    }
+}
