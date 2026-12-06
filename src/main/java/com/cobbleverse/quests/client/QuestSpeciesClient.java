@@ -206,6 +206,92 @@ public final class QuestSpeciesClient {
     }
 
     // --------------------------------------------------
+    // CATALOG REQUEST LIFECYCLE
+    // --------------------------------------------------
+
+    /**
+     * Ensure a catalog is available when entering
+     * the administrative quest interface.
+     *
+     * Reuse completed catalogs and avoid starting
+     * duplicate transfers.
+     */
+    public static boolean ensureCatalog() {
+
+        if (isReady()) {
+
+            return true;
+        }
+
+        if (isLoading()) {
+
+            return false;
+        }
+
+        if (status == Status.UNSUPPORTED) {
+
+            return false;
+        }
+
+        // Request an initial catalog or retry
+        // a failed request when permitted.
+
+        requestCatalog();
+
+        return isReady();
+    }
+
+    /**
+     * Explicitly request an updated catalog.
+     *
+     * Used by the future species selector when
+     * the administrator chooses Refresh or Retry.
+     */
+    public static boolean refreshCatalog() {
+
+        if (isLoading()) {
+
+            return false;
+        }
+
+        return requestCatalog();
+    }
+
+    /**
+     * Human-readable catalog status for
+     * administrative selection screens.
+     */
+    public static String getCatalogSummary() {
+
+        return switch (status) {
+
+            case IDLE ->
+                "Pokemon catalog not loaded.";
+
+            case LOADING -> {
+
+                if (expectedEntries > 0) {
+
+                    yield "Loading Pokemon: "
+                        + receivedEntries
+                        + "/"
+                        + expectedEntries;
+                }
+
+                yield "Requesting Pokemon catalog...";
+            }
+
+            case READY ->
+                catalog.size()
+                    + " Pokemon species available.";
+
+            case ERROR, UNSUPPORTED ->
+                statusMessage;
+        };
+    }
+
+
+    // --------------------------------------------------
     // REQUEST CATALOG
     // --------------------------------------------------
 
