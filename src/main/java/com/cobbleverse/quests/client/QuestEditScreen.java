@@ -455,7 +455,7 @@ public final class QuestEditScreen extends Screen {
 
         field.setDrawsBackground(false);
 
-        field.setEditableColor(INK);
+        field.setEditableColor(0xFFFFFFFF);
 
         field.setUneditableColor(
             0xFF777D79
@@ -1067,12 +1067,12 @@ public final class QuestEditScreen extends Screen {
         );
 
         context.fill(
-            x + 2, y + 2,
-            x + w - 2, y + h - 2,
-            editable
-                ? CREAM
-                : DISABLED
-        );
+    x + 2, y + 2,
+    x + w - 2, y + h - 2,
+    editable
+        ? 0xFF000000
+        : DISABLED
+);
     }
 
     private int periodColor() {
