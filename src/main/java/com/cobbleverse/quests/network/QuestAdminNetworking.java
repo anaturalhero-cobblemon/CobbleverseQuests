@@ -152,13 +152,38 @@ public final class QuestAdminNetworking {
         int required
     ) {}
 
+
     public record ObjectiveEdit(
         String objective,
         String target,
         String matchMode,
         List<QuestCondition> conditions,
-        int required
-    ) {}
+        int required,
+        String winCondition,
+        String trainerDisplayName
+    ) {
+
+        // Compatibility with existing objective editors.
+
+        public ObjectiveEdit(
+                String objective,
+                String target,
+                String matchMode,
+                List<QuestCondition> conditions,
+                int required) {
+
+            this(
+                objective,
+                target,
+                matchMode,
+                conditions,
+                required,
+                "TOTAL",
+                ""
+            );
+        }
+    }
+
 
     public record SettingsEdit(String start, String end, int weight, JournalTitles titles) {}
 
@@ -1071,14 +1096,18 @@ public final class QuestAdminNetworking {
 
         // Validate every client-supplied field.
 
+
         QuestObjectiveValidator.Result result =
             QuestObjectiveValidator.validate(
                 edit.objective(),
                 edit.target(),
                 edit.matchMode(),
                 edit.conditions(),
-                edit.required()
+                edit.required(),
+                edit.winCondition(),
+                edit.trainerDisplayName()
             );
+
 
         if (!result.valid()) {
 
@@ -1122,7 +1151,27 @@ public final class QuestAdminNetworking {
             QuestDefinition.class
         );
 
+
         updated.objective = objective;
+
+        // Preserve battle settings only for
+        // supported battle objectives.
+
+        if (QuestObjectiveValidator
+                .isBattleObjective(objective)) {
+
+            updated.winCondition =
+                edit.winCondition();
+
+            updated.trainerDisplayName =
+                edit.trainerDisplayName();
+
+        } else {
+
+            updated.winCondition = "TOTAL";
+            updated.trainerDisplayName = "";
+        }
+
 
         // Normalize legacy targets and condition groups.
 
@@ -1139,6 +1188,7 @@ public final class QuestAdminNetworking {
                         edit.target()
                     );
 
+
         } else if (
                 "catch_type".equals(objective)) {
 
@@ -1147,10 +1197,19 @@ public final class QuestAdminNetworking {
                     .trim()
                     .toLowerCase(Locale.ROOT);
 
+        } else if (
+                "battle_trainer".equals(objective)) {
+
+            // Trainer IDs are exact identifiers.
+            // Do not lowercase or otherwise rewrite them.
+
+            updated.target = edit.target();
+
         } else {
 
             updated.target = "*";
         }
+
 
         updated.matchMode =
             edit.matchMode();
@@ -1173,14 +1232,18 @@ public final class QuestAdminNetworking {
 
         // Validate the normalized definition again.
 
+
         QuestObjectiveValidator.Result normalized =
             QuestObjectiveValidator.validate(
                 updated.objective,
                 updated.target,
                 updated.matchMode,
                 updated.conditions,
-                updated.required
+                updated.required,
+                updated.winCondition,
+                updated.trainerDisplayName
             );
+
 
         if (!normalized.valid()) {
 
