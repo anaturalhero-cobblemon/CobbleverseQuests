@@ -3,6 +3,12 @@ package com.cobbleverse.quests.config;
 import com.cobbleverse.quests.CobbleverseQuests;
 import net.fabricmc.loader.api.FabricLoader;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 public final class QuestTrainerRegistry {
 
     public enum Lookup {
@@ -11,9 +17,83 @@ public final class QuestTrainerRegistry {
         UNAVAILABLE
     }
 
-    private QuestTrainerRegistry() {}
+   private QuestTrainerRegistry() {}
 
-    public static Lookup lookupRCT(String id) {
+// --------------------------------------------------
+// TRAINER CATALOG ENTRY
+// --------------------------------------------------
+
+public record TrainerEntry(
+    String id,
+    String name,
+    String source
+) {}
+
+// --------------------------------------------------
+// TRAINER CATALOG HELPERS
+// --------------------------------------------------
+
+private static List<TrainerEntry> prepareCatalog(
+        List<TrainerEntry> entries) {
+
+    Map<String, TrainerEntry> unique =
+        new LinkedHashMap<>();
+
+    for (TrainerEntry entry : entries) {
+
+        if (entry == null
+                || entry.id() == null
+                || entry.id().isBlank()
+                || entry.source() == null) {
+
+            continue;
+        }
+
+        if (!"RCT".equals(entry.source())
+                && !"TBCS".equals(entry.source())) {
+
+            continue;
+        }
+
+        String name =
+            entry.name() == null
+                || entry.name().isBlank()
+                    ? entry.id()
+                    : entry.name();
+
+        String key =
+            entry.source() + "|" + entry.id();
+
+        unique.putIfAbsent(
+            key,
+            new TrainerEntry(
+                entry.id(),
+                name,
+                entry.source()
+            )
+        );
+    }
+
+    List<TrainerEntry> result =
+        new ArrayList<>(unique.values());
+
+    result.sort(
+        Comparator.comparing(
+            TrainerEntry::name,
+            String.CASE_INSENSITIVE_ORDER
+        )
+        .thenComparing(TrainerEntry::source)
+        .thenComparing(TrainerEntry::id)
+    );
+
+    return List.copyOf(result);
+}
+
+// --------------------------------------------------
+// RCT TRAINER VALIDATION
+// --------------------------------------------------
+
+public static Lookup lookupRCT(String id) {
 
         if (!FabricLoader.getInstance()
                 .isModLoaded("rctmod")) {
