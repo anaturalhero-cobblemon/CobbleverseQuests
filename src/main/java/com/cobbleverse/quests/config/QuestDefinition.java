@@ -16,6 +16,7 @@ public String target = "*";
 // Battle objective settings.
 public String winCondition = "TOTAL";
 public String trainerDisplayName = "";
+public String trainerSource = "ANY";
 
 public String matchMode = "ANY";
 
