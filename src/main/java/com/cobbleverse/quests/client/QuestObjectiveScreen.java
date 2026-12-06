@@ -198,10 +198,9 @@ if(draft!=null){
             .formatted(net.minecraft.util.Formatting.BOLD),
         344,78,INK,false
     );
-        if(draft!=null){
-            right(c,fit(draft.getPeriod()+" | "+(draft.wasOriginallyEnabled()?"ENABLED":"DISABLED"),210),444,48,BLUE);
-            text(c,"OBJECTIVE",16,78,INK);text(c,"REQUIRED",344,78,INK);
+
             dropdown.renderButton(c,textRenderer,draft.getObjective().getLabel(),editable(),mx,my);
+    
 panel(c,344,90,100,22,editable()?0xFF000000:DISABLED);
 
 if(quantity==null)
