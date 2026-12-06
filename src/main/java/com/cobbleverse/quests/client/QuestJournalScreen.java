@@ -17,7 +17,7 @@ import java.util.Locale;
 public final class QuestJournalScreen extends Screen {
 
     private static final int W = 420;
-    private static final int H = 268;
+    private static final int H = 326;
 
     private static final int INK = 0xFF403D45;
     private static final int CREAM = 0xFFFFF8DC;
@@ -65,13 +65,13 @@ public final class QuestJournalScreen extends Screen {
     private static final int ESC_H = 19;
 
     private static final int ACTION_X = 298;
-    private static final int ACTION_Y = 235;
+    private static final int ACTION_Y = 293;
     private static final int ACTION_W = 110;
     private static final int ACTION_H = 21;
 
-    private static final int REWARD_X = 72;
-    private static final int REWARD_Y = 214;
-    private static final int REWARD_WIDTH = 64;
+    private static final int REWARD_X = 23;
+    private static final int REWARD_Y = 268;
+    private static final int REWARD_WIDTH = 77;
     private static final int REWARDS_PER_PAGE = 4;
 
     private List<QuestEntry> quests;
@@ -546,11 +546,7 @@ public final class QuestJournalScreen extends Screen {
             QuestEntry quest,
             double mx, double my) {
 
-        drawText(
-            context,
-            "Rewards:",
-            16, REWARD_Y + 7, INK
-        );
+        context.drawText(textRenderer,Text.literal("REWARDS").formatted(net.minecraft.util.Formatting.BOLD),23,258,INK,false);
 
         List<RewardEntry> items = rewards(quest);
 
@@ -793,11 +789,7 @@ public final class QuestJournalScreen extends Screen {
 
             drawPokeball(context, 11, 9);
 
-            drawText(
-                context,
-                QuestUiStyle.fit(textRenderer,QuestJournalClient.titles().journal(),338),
-                34, 13, WHITE
-            );
+            context.drawText(textRenderer, Text.literal(QuestUiStyle.fit(textRenderer,QuestJournalClient.titles().journal(),338)).formatted(net.minecraft.util.Formatting.BOLD),34,13,0xFFFFFFFF,false);
 
             boolean escHovered = inside(
                 mx, my,
@@ -986,20 +978,14 @@ public final class QuestJournalScreen extends Screen {
                 8, DETAILS_TOP,
                 W - 16,
                 H - DETAILS_TOP - 7,
-                BLUE, LIGHT_BLUE, WHITE
+                BLUE, 0xFFC5E5F3, LIGHT_BLUE
             );
 
             QuestEntry quest = selectedQuest();
 
             if (quest != null) {
 
-                drawText(
-                    context,
-                    textRenderer.trimToWidth(
-                        quest.title(), W - 36
-                    ),
-                    16, DETAILS_TOP + 7, BLUE
-                );
+                context.drawText(textRenderer,Text.literal(QuestUiStyle.fit(textRenderer,quest.title(),W-40)).formatted(net.minecraft.util.Formatting.BOLD),16,DETAILS_TOP+7,0xFFFFFFFF,false);
 
 
                 String description =
@@ -1047,9 +1033,13 @@ public final class QuestJournalScreen extends Screen {
                 }
 
 
-                drawRewards(
-                    context, quest, mx, my
-                );
+                panel(context,16,218,388,32,BLUE,0xFFC5E5F3,CREAM);
+                context.drawText(textRenderer,Text.literal("OBJECTIVE").formatted(net.minecraft.util.Formatting.BOLD),23,223,INK,false);
+                String summary = quest.progressSummary();
+                drawText(context,QuestUiStyle.fit(textRenderer,summary == null ? "" : summary,250),23,235,INK);
+                drawProgress(context,quest,280,235,115);
+                panel(context,16,253,388,37,BLUE,0xFFC5E5F3,CREAM);
+                drawRewards(context, quest, mx, my);
 
                 String progress =
                     "Progress: "
