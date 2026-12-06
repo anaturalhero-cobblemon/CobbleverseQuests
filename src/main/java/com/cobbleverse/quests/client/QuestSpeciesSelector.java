@@ -14,27 +14,15 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.function.Consumer;
 
-/**
- * FireRed-style administrative Pokemon
- * species selection screen.
- *
- * Selection changes remain local until
- * the administrator confirms the draft.
- */
 public final class QuestSpeciesSelector extends Screen {
-
-    // --------------------------------------------------
-    // SCREEN DIMENSIONS
-    // --------------------------------------------------
 
     private static final int W = 460;
     private static final int H = 350;
 
-    // --------------------------------------------------
-    // FIRERED COLORS
-    // --------------------------------------------------
+    // FireRed colors.
 
     private static final int INK = 0xFF403D45;
     private static final int CREAM = 0xFFFFF8DC;
@@ -48,9 +36,7 @@ public final class QuestSpeciesSelector extends Screen {
     private static final int DISABLED = 0xFFD5D8D4;
     private static final int MUTED = 0xFF777777;
 
-    // --------------------------------------------------
-    // SEARCH AND FILTER CONTROLS
-    // --------------------------------------------------
+    // Search and filter controls.
 
     private static final int SEARCH_X = 16;
     private static final int SEARCH_Y = 77;
@@ -62,31 +48,22 @@ public final class QuestSpeciesSelector extends Screen {
     private static final int FILTER_W = 144;
     private static final int FILTER_H = 20;
 
-    // --------------------------------------------------
-    // SPECIES LIST
-    // --------------------------------------------------
+    // Available and selected species panels.
 
     private static final int LIST_X = 16;
     private static final int LIST_Y = 122;
     private static final int LIST_W = 272;
 
-    private static final int ROW_HEIGHT = 24;
-    private static final int VISIBLE_ROWS = 7;
-
-    private static final int LIST_H =
-        ROW_HEIGHT * VISIBLE_ROWS;
-
-    // --------------------------------------------------
-    // SELECTED SPECIES LIST
-    // --------------------------------------------------
-
     private static final int SELECTED_X = 300;
     private static final int SELECTED_Y = 122;
     private static final int SELECTED_W = 144;
 
-    // --------------------------------------------------
-    // ACTION BUTTONS
-    // --------------------------------------------------
+    private static final int ROW_HEIGHT = 24;
+    private static final int VISIBLE_ROWS = 7;
+    private static final int LIST_H =
+        ROW_HEIGHT * VISIBLE_ROWS;
+
+    // Footer controls.
 
     private static final int BUTTON_Y = 311;
     private static final int BUTTON_H = 22;
@@ -103,9 +80,8 @@ public final class QuestSpeciesSelector extends Screen {
     private static final int CONFIRM_X = 348;
     private static final int CONFIRM_W = 96;
 
-    // --------------------------------------------------
-    // SCREEN STATE
-    // --------------------------------------------------
+    private static final List<String> FILTER_OPTIONS =
+        createFilterOptions();
 
     private final Screen parent;
 
@@ -117,18 +93,24 @@ public final class QuestSpeciesSelector extends Screen {
     private TextFieldWidget searchField;
 
     private float scale = 1.0f;
-
     private float offsetX;
     private float offsetY;
 
-    private int speciesScroll = 0;
-    private int selectedScroll = 0;
+    private int speciesScroll;
+    private int selectedScroll;
 
     private String actionMessage = "";
+    private boolean actionError;
 
-    private boolean actionError = false;
+    private boolean finished;
+    private boolean initialized;
 
-    private boolean finished = false;
+    // A deferred initial request is allowed
+    // when the catalog cooldown is still active.
+
+    private boolean pendingInitialRequest;
+
+    private QuestSpeciesClient.Status lastCatalogStatus;
 
     // --------------------------------------------------
     // CONSTRUCTOR
@@ -138,21 +120,22 @@ public final class QuestSpeciesSelector extends Screen {
             Screen parent,
             List<String> initialSelection,
             int selectionLimit,
-            Consumer<List<String>>
-                confirmationListener) {
+            Consumer<List<String>> confirmationListener) {
 
         super(Text.literal("Select Pokemon"));
 
-        this.parent = parent;
+        this.parent = Objects.requireNonNull(parent);
 
         this.confirmationListener =
-            confirmationListener;
+            Objects.requireNonNull(confirmationListener);
 
-        this.selection =
-            new QuestSpeciesSelection(
-                initialSelection,
-                selectionLimit
-            );
+        this.selection = new QuestSpeciesSelection(
+            initialSelection,
+            selectionLimit
+        );
+
+        this.lastCatalogStatus =
+            QuestSpeciesClient.getStatus();
     }
 
     // --------------------------------------------------
@@ -164,48 +147,47 @@ public final class QuestSpeciesSelector extends Screen {
 
         calculateScale();
 
+        if (!initialized) {
+
+            initialized = true;
+
+            initializeCatalog();
+        }
+
+        selection.syncCatalog();
+
         searchField = new TextFieldWidget(
             textRenderer,
             screenX(SEARCH_X + 4),
             screenY(SEARCH_Y + 2),
             Math.max(
                 1,
-                Math.round(
-                    (SEARCH_W - 8) * scale
-                )
+                Math.round((SEARCH_W - 8) * scale)
             ),
             Math.max(
                 10,
-                Math.round(
-                    (SEARCH_H - 4) * scale
-                )
+                Math.round((SEARCH_H - 4) * scale)
             ),
             Text.literal("Search Pokemon")
         );
 
         searchField.setMaxLength(
-            QuestSpeciesSelection
-                .MAX_SEARCH_LENGTH
+            QuestSpeciesSelection.MAX_SEARCH_LENGTH
         );
 
         searchField.setDrawsBackground(false);
-
         searchField.setEditableColor(INK);
 
-        searchField.setText(
-            selection.getSearch()
-        );
+        searchField.setText(selection.getSearch());
 
-        searchField.setChangedListener(
-            value -> {
+        searchField.setChangedListener(value -> {
 
-                selection.setSearch(value);
+            selection.setSearch(value);
 
-                speciesScroll = 0;
+            speciesScroll = 0;
 
-                actionMessage = "";
-            }
-        );
+            clearActionMessage();
+        });
 
         addDrawableChild(searchField);
 
@@ -214,8 +196,88 @@ public final class QuestSpeciesSelector extends Screen {
         clampScroll();
     }
 
+    private void initializeCatalog() {
+
+        QuestSpeciesClient.Status status =
+            QuestSpeciesClient.getStatus();
+
+        if (status == QuestSpeciesClient.Status.READY
+                || status == QuestSpeciesClient.Status.LOADING
+                || status == QuestSpeciesClient.Status.UNSUPPORTED) {
+
+            return;
+        }
+
+        QuestSpeciesClient.ensureCatalog();
+
+        status = QuestSpeciesClient.getStatus();
+
+        // If the request was prevented by a cooldown,
+        // allow one deferred request when available.
+
+        pendingInitialRequest =
+            status == QuestSpeciesClient.Status.IDLE
+                || status == QuestSpeciesClient.Status.ERROR;
+    }
+
     // --------------------------------------------------
-    // PIXEL-ALIGNED SCALING
+    // CLIENT TICK
+    // --------------------------------------------------
+
+    @Override
+    public void tick() {
+
+        super.tick();
+
+        if (finished) {
+
+            return;
+        }
+
+        if (pendingInitialRequest) {
+
+            QuestSpeciesClient.Status status =
+                QuestSpeciesClient.getStatus();
+
+            if (status == QuestSpeciesClient.Status.READY
+                    || status == QuestSpeciesClient.Status.LOADING
+                    || status == QuestSpeciesClient.Status.UNSUPPORTED) {
+
+                pendingInitialRequest = false;
+
+            } else if (QuestSpeciesClient.canRequest()) {
+
+                pendingInitialRequest = false;
+
+                QuestSpeciesClient.ensureCatalog();
+            }
+        }
+
+        boolean catalogChanged =
+            selection.syncCatalog();
+
+        QuestSpeciesClient.Status currentStatus =
+            QuestSpeciesClient.getStatus();
+
+        if (catalogChanged) {
+
+            speciesScroll = 0;
+
+            clampScroll();
+
+            clearActionMessage();
+        }
+
+        if (currentStatus != lastCatalogStatus) {
+
+            lastCatalogStatus = currentStatus;
+
+            clearActionMessage();
+        }
+    }
+
+    // --------------------------------------------------
+    // SCREEN SCALING
     // --------------------------------------------------
 
     private void calculateScale() {
@@ -228,8 +290,7 @@ public final class QuestSpeciesSelector extends Screen {
         double pixelRatio =
             client == null
                 ? 1.0
-                : client.getWindow()
-                    .getScaleFactor();
+                : client.getWindow().getScaleFactor();
 
         double pixelScale =
             idealScale * pixelRatio;
@@ -237,8 +298,7 @@ public final class QuestSpeciesSelector extends Screen {
         if (pixelScale >= 2.0) {
 
             scale = (float)(
-                Math.floor(pixelScale)
-                    / pixelRatio
+                Math.floor(pixelScale) / pixelRatio
             );
 
         } else {
@@ -246,11 +306,10 @@ public final class QuestSpeciesSelector extends Screen {
             scale = idealScale;
         }
 
-        offsetX =
-            (width - W * scale) / 2.0f;
+        scale = Math.max(0.01f, scale);
 
-        offsetY =
-            (height - H * scale) / 2.0f;
+        offsetX = (width - W * scale) / 2.0f;
+        offsetY = (height - H * scale) / 2.0f;
 
         offsetX = (float)(
             Math.round(offsetX * pixelRatio)
@@ -265,16 +324,12 @@ public final class QuestSpeciesSelector extends Screen {
 
     private int screenX(int x) {
 
-        return Math.round(
-            offsetX + x * scale
-        );
+        return Math.round(offsetX + x * scale);
     }
 
     private int screenY(int y) {
 
-        return Math.round(
-            offsetY + y * scale
-        );
+        return Math.round(offsetY + y * scale);
     }
 
     private double localX(double x) {
@@ -302,25 +357,6 @@ public final class QuestSpeciesSelector extends Screen {
     }
 
     // --------------------------------------------------
-    // CATALOG SYNCHRONIZATION
-    // --------------------------------------------------
-
-    @Override
-    public void tick() {
-
-        super.tick();
-
-        if (selection.syncCatalog()) {
-
-            speciesScroll = 0;
-
-            clampScroll();
-
-            actionMessage = "";
-        }
-    }
-
-    // --------------------------------------------------
     // SCROLLING
     // --------------------------------------------------
 
@@ -328,8 +364,7 @@ public final class QuestSpeciesSelector extends Screen {
 
         return Math.max(
             0,
-            selection.getFilteredCount()
-                - VISIBLE_ROWS
+            selection.getFilteredCount() - VISIBLE_ROWS
         );
     }
 
@@ -337,8 +372,7 @@ public final class QuestSpeciesSelector extends Screen {
 
         return Math.max(
             0,
-            selection.getSelectedCount()
-                - VISIBLE_ROWS
+            selection.getSelectedCount() - VISIBLE_ROWS
         );
     }
 
@@ -346,18 +380,12 @@ public final class QuestSpeciesSelector extends Screen {
 
         speciesScroll = Math.max(
             0,
-            Math.min(
-                speciesScroll,
-                maxSpeciesScroll()
-            )
+            Math.min(speciesScroll, maxSpeciesScroll())
         );
 
         selectedScroll = Math.max(
             0,
-            Math.min(
-                selectedScroll,
-                maxSelectedScroll()
-            )
+            Math.min(selectedScroll, maxSelectedScroll())
         );
     }
 
@@ -365,27 +393,22 @@ public final class QuestSpeciesSelector extends Screen {
     // TYPE FILTER
     // --------------------------------------------------
 
-    private List<String> filterOptions() {
+    private static List<String> createFilterOptions() {
 
-        List<String> options =
-            new ArrayList<>();
+        List<String> options = new ArrayList<>();
 
-        options.add(
-            QuestSpeciesSelection.ALL_TYPES
-        );
+        options.add(QuestSpeciesSelection.ALL_TYPES);
 
         options.addAll(
-            QuestObjectiveValidator
-                .POKEMON_TYPES
+            QuestObjectiveValidator.POKEMON_TYPES
         );
 
-        return options;
+        return List.copyOf(options);
     }
 
     private String typeLabel(String type) {
 
-        if (QuestSpeciesSelection
-                .ALL_TYPES.equals(type)) {
+        if (QuestSpeciesSelection.ALL_TYPES.equals(type)) {
 
             return "All Types";
         }
@@ -403,10 +426,7 @@ public final class QuestSpeciesSelector extends Screen {
 
     private void cycleType(int direction) {
 
-        List<String> options =
-            filterOptions();
-
-        int index = options.indexOf(
+        int index = FILTER_OPTIONS.indexOf(
             selection.getTypeFilter()
         );
 
@@ -417,20 +437,48 @@ public final class QuestSpeciesSelector extends Screen {
 
         int next = Math.floorMod(
             index + direction,
-            options.size()
+            FILTER_OPTIONS.size()
         );
 
         selection.setTypeFilter(
-            options.get(next)
+            FILTER_OPTIONS.get(next)
         );
 
         speciesScroll = 0;
 
-        actionMessage = "";
+        clearActionMessage();
     }
 
     // --------------------------------------------------
-    // TEXT AND PANEL DRAWING
+    // ACTION STATUS
+    // --------------------------------------------------
+
+    private void clearActionMessage() {
+
+        actionMessage = "";
+
+        actionError = false;
+    }
+
+    private void showError(String message) {
+
+        actionMessage = message;
+
+        actionError = true;
+    }
+
+    private void clearSearchFocus() {
+
+        setFocused(null);
+
+        if (searchField != null) {
+
+            searchField.setFocused(false);
+        }
+    }
+
+    // --------------------------------------------------
+    // DRAWING HELPERS
     // --------------------------------------------------
 
     private void drawText(
@@ -460,8 +508,7 @@ public final class QuestSpeciesSelector extends Screen {
         drawText(
             context,
             value,
-            centerX
-                - textRenderer.getWidth(value) / 2,
+            centerX - textRenderer.getWidth(value) / 2,
             y,
             color
         );
@@ -476,21 +523,17 @@ public final class QuestSpeciesSelector extends Screen {
             return "";
         }
 
-        if (textRenderer.getWidth(value)
-                <= maxWidth) {
+        if (textRenderer.getWidth(value) <= maxWidth) {
 
             return value;
         }
 
-        int available = Math.max(
-            0,
-            maxWidth
-                - textRenderer.getWidth("...")
-        );
-
         return textRenderer.trimToWidth(
             value,
-            available
+            Math.max(
+                0,
+                maxWidth - textRenderer.getWidth("...")
+            )
         ) + "...";
     }
 
@@ -504,18 +547,14 @@ public final class QuestSpeciesSelector extends Screen {
             int background) {
 
         context.fill(
-            x,
-            y,
-            x + w,
-            y + h,
+            x, y,
+            x + w, y + h,
             border
         );
 
         context.fill(
-            x + 2,
-            y + 2,
-            x + w - 2,
-            y + h - 2,
+            x + 2, y + 2,
+            x + w - 2, y + h - 2,
             background
         );
     }
@@ -531,12 +570,8 @@ public final class QuestSpeciesSelector extends Screen {
             double mx,
             double my) {
 
-        boolean hovered =
-            enabled
-                && inside(
-                    mx, my,
-                    x, y, w, h
-                );
+        boolean hovered = enabled
+            && inside(mx, my, x, y, w, h);
 
         int background =
             !enabled
@@ -561,10 +596,6 @@ public final class QuestSpeciesSelector extends Screen {
         );
     }
 
-    // --------------------------------------------------
-    // SCROLLBAR DRAWING
-    // --------------------------------------------------
-
     private void drawScrollbar(
             DrawContext context,
             int x,
@@ -574,10 +605,8 @@ public final class QuestSpeciesSelector extends Screen {
             int scroll) {
 
         context.fill(
-            x,
-            y,
-            x + 5,
-            y + height,
+            x, y,
+            x + 5, y + height,
             DISABLED
         );
 
@@ -591,18 +620,14 @@ public final class QuestSpeciesSelector extends Screen {
             height * VISIBLE_ROWS / count
         );
 
-        int maximum =
-            count - VISIBLE_ROWS;
+        int maximum = count - VISIBLE_ROWS;
 
-        int thumbY =
-            y + (height - thumbHeight)
-                * scroll / maximum;
+        int thumbY = y
+            + (height - thumbHeight) * scroll / maximum;
 
         context.fill(
-            x,
-            thumbY,
-            x + 5,
-            thumbY + thumbHeight,
+            x, thumbY,
+            x + 5, thumbY + thumbHeight,
             BLUE
         );
     }
@@ -624,15 +649,11 @@ public final class QuestSpeciesSelector extends Screen {
         context.getMatrices().push();
 
         context.getMatrices().translate(
-            offsetX,
-            offsetY,
-            0
+            offsetX, offsetY, 0
         );
 
         context.getMatrices().scale(
-            scale,
-            scale,
-            1.0f
+            scale, scale, 1.0f
         );
 
         drawPanel(
@@ -646,34 +667,15 @@ public final class QuestSpeciesSelector extends Screen {
 
         renderCatalogStatus(context);
 
-        renderSearchControls(
-            context,
-            mx,
-            my
-        );
+        renderSearchControls(context, mx, my);
 
-        renderSpeciesList(
-            context,
-            mx,
-            my
-        );
+        renderSpeciesList(context, mx, my);
 
-        renderSelectedList(
-            context,
-            mx,
-            my
-        );
+        renderSelectedList(context, mx, my);
 
-        renderActions(
-            context,
-            mx,
-            my
-        );
+        renderActions(context, mx, my);
 
         context.getMatrices().pop();
-
-        // Native text field uses actual
-        // Minecraft screen coordinates.
 
         super.render(
             context,
@@ -687,8 +689,7 @@ public final class QuestSpeciesSelector extends Screen {
     // HEADER
     // --------------------------------------------------
 
-    private void renderHeader(
-            DrawContext context) {
+    private void renderHeader(DrawContext context) {
 
         context.fill(
             4, 4,
@@ -726,21 +727,26 @@ public final class QuestSpeciesSelector extends Screen {
     private void renderCatalogStatus(
             DrawContext context) {
 
-        int color =
-            QuestSpeciesClient.isReady()
-                ? BLUE
-                : QuestSpeciesClient.getStatus()
-                    == QuestSpeciesClient.Status.ERROR
-                    ? DARK_RED
-                    : MUTED;
+        QuestSpeciesClient.Status status =
+            QuestSpeciesClient.getStatus();
+
+        int color = switch (status) {
+
+            case READY -> BLUE;
+
+            case ERROR, UNSUPPORTED -> DARK_RED;
+
+            default -> MUTED;
+        };
+
+        String message =
+            pendingInitialRequest
+                ? "Waiting to request Pokemon catalog..."
+                : QuestSpeciesClient.getCatalogSummary();
 
         drawText(
             context,
-            fitText(
-                QuestSpeciesClient
-                    .getCatalogSummary(),
-                W - 32
-            ),
+            fitText(message, W - 32),
             16,
             49,
             color
@@ -748,7 +754,7 @@ public final class QuestSpeciesSelector extends Screen {
     }
 
     // --------------------------------------------------
-    // SEARCH AND TYPE FILTER
+    // SEARCH AND FILTER CONTROLS
     // --------------------------------------------------
 
     private void renderSearchControls(
@@ -818,9 +824,7 @@ public final class QuestSpeciesSelector extends Screen {
 
         drawCentered(
             context,
-            typeLabel(
-                selection.getTypeFilter()
-            ),
+            typeLabel(selection.getTypeFilter()),
             FILTER_X + FILTER_W / 2,
             FILTER_Y + 6,
             INK
@@ -828,7 +832,7 @@ public final class QuestSpeciesSelector extends Screen {
     }
 
     // --------------------------------------------------
-    // AVAILABLE SPECIES LIST
+    // AVAILABLE SPECIES
     // --------------------------------------------------
 
     private void renderSpeciesList(
@@ -837,18 +841,14 @@ public final class QuestSpeciesSelector extends Screen {
             double my) {
 
         context.fill(
-            LIST_X,
-            106,
-            LIST_X + LIST_W,
-            120,
+            LIST_X, 106,
+            LIST_X + LIST_W, 120,
             BLUE
         );
 
         drawText(
             context,
-            "AVAILABLE ("
-                + selection.getFilteredCount()
-                + ")",
+            "AVAILABLE (" + selection.getFilteredCount() + ")",
             LIST_X + 4,
             109,
             WHITE
@@ -869,10 +869,19 @@ public final class QuestSpeciesSelector extends Screen {
 
         if (entries.isEmpty()) {
 
-            String message =
-                selection.isCatalogReady()
-                    ? "No matching Pokemon."
-                    : "Pokemon catalog unavailable.";
+            String message = switch (
+                    QuestSpeciesClient.getStatus()) {
+
+                case READY -> "No matching Pokemon.";
+
+                case LOADING -> "Loading Pokemon catalog...";
+
+                case ERROR -> "Catalog failed. Select Retry.";
+
+                case UNSUPPORTED -> "Catalog not supported.";
+
+                case IDLE -> "Waiting for Pokemon catalog.";
+            };
 
             drawCentered(
                 context,
@@ -885,37 +894,29 @@ public final class QuestSpeciesSelector extends Screen {
             return;
         }
 
-        for (int row = 0;
-                row < VISIBLE_ROWS;
-                row++) {
+        for (int row = 0; row < VISIBLE_ROWS; row++) {
 
-            int index =
-                speciesScroll + row;
+            int index = speciesScroll + row;
 
             if (index >= entries.size()) {
 
                 break;
             }
 
-            SpeciesEntry entry =
-                entries.get(index);
+            SpeciesEntry entry = entries.get(index);
 
-            int y =
-                LIST_Y + row * ROW_HEIGHT;
+            int y = LIST_Y + row * ROW_HEIGHT;
 
             boolean chosen =
-                selection.isSelected(
-                    entry.id()
-                );
+                selection.isSelected(entry.id());
 
-            boolean hovered =
-                inside(
-                    mx, my,
-                    LIST_X + 2,
-                    y,
-                    LIST_W - 9,
-                    ROW_HEIGHT
-                );
+            boolean hovered = inside(
+                mx, my,
+                LIST_X + 2,
+                y,
+                LIST_W - 9,
+                ROW_HEIGHT
+            );
 
             int background =
                 chosen
@@ -928,7 +929,10 @@ public final class QuestSpeciesSelector extends Screen {
                 LIST_X + 2,
                 y + 2,
                 LIST_X + LIST_W - 8,
-                y + ROW_HEIGHT - 1,
+                Math.min(
+                    y + ROW_HEIGHT - 1,
+                    LIST_Y + LIST_H - 2
+                ),
                 background
             );
 
@@ -955,36 +959,25 @@ public final class QuestSpeciesSelector extends Screen {
 
             drawText(
                 context,
-                fitText(
-                    entry.name(),
-                    LIST_W - 34
-                ),
+                fitText(entry.name(), LIST_W - 34),
                 LIST_X + 22,
                 y + 3,
                 INK
             );
 
-            String types =
-                typeLabel(
-                    entry.primaryType()
-                );
+            String types = typeLabel(entry.primaryType());
 
             if (entry.secondaryType() != null
-                    && !entry.secondaryType()
-                        .isEmpty()) {
+                    && !entry.secondaryType().isEmpty()) {
 
                 types += " / "
-                    + typeLabel(
-                        entry.secondaryType()
-                    );
+                    + typeLabel(entry.secondaryType());
             }
 
             drawText(
                 context,
                 fitText(
-                    entry.id()
-                        + " | "
-                        + types,
+                    entry.id() + " | " + types,
                     LIST_W - 34
                 ),
                 LIST_X + 22,
@@ -1004,7 +997,7 @@ public final class QuestSpeciesSelector extends Screen {
     }
 
     // --------------------------------------------------
-    // SELECTED SPECIES LIST
+    // SELECTED SPECIES
     // --------------------------------------------------
 
     private void renderSelectedList(
@@ -1013,10 +1006,8 @@ public final class QuestSpeciesSelector extends Screen {
             double my) {
 
         context.fill(
-            SELECTED_X,
-            106,
-            SELECTED_X + SELECTED_W,
-            120,
+            SELECTED_X, 106,
+            SELECTED_X + SELECTED_W, 120,
             BLUE
         );
 
@@ -1060,42 +1051,37 @@ public final class QuestSpeciesSelector extends Screen {
             return;
         }
 
-        for (int row = 0;
-                row < VISIBLE_ROWS;
-                row++) {
+        for (int row = 0; row < VISIBLE_ROWS; row++) {
 
-            int index =
-                selectedScroll + row;
+            int index = selectedScroll + row;
 
             if (index >= selected.size()) {
 
                 break;
             }
 
-            String id =
-                selected.get(index);
+            String id = selected.get(index);
 
-            int y =
-                SELECTED_Y
-                    + row * ROW_HEIGHT;
+            int y = SELECTED_Y + row * ROW_HEIGHT;
 
-            boolean missing =
-                unavailable.contains(id);
+            boolean missing = unavailable.contains(id);
 
-            boolean hovered =
-                inside(
-                    mx, my,
-                    SELECTED_X + 2,
-                    y,
-                    SELECTED_W - 9,
-                    ROW_HEIGHT
-                );
+            boolean hovered = inside(
+                mx, my,
+                SELECTED_X + 2,
+                y,
+                SELECTED_W - 9,
+                ROW_HEIGHT
+            );
 
             context.fill(
                 SELECTED_X + 2,
                 y + 2,
                 SELECTED_X + SELECTED_W - 8,
-                y + ROW_HEIGHT - 1,
+                Math.min(
+                    y + ROW_HEIGHT - 1,
+                    SELECTED_Y + LIST_H - 2
+                ),
                 hovered ? GOLD : WHITE
             );
 
@@ -1114,10 +1100,7 @@ public final class QuestSpeciesSelector extends Screen {
                 context,
                 missing
                     ? "Unavailable"
-                    : fitText(
-                        id,
-                        SELECTED_W - 18
-                    ),
+                    : fitText(id, SELECTED_W - 18),
                 SELECTED_X + 5,
                 y + 13,
                 missing ? DARK_RED : BLUE
@@ -1143,7 +1126,7 @@ public final class QuestSpeciesSelector extends Screen {
     }
 
     // --------------------------------------------------
-    // FOOTER AND ACTIONS
+    // FOOTER
     // --------------------------------------------------
 
     private void renderActions(
@@ -1151,20 +1134,13 @@ public final class QuestSpeciesSelector extends Screen {
             double mx,
             double my) {
 
-        String message =
-            actionMessage.isEmpty()
-                ? selection
-                    .getConfirmationMessage()
-                : actionMessage;
+        String message = actionMessage.isEmpty()
+            ? selection.getConfirmationMessage()
+            : actionMessage;
 
-        int messageColor =
-            actionMessage.isEmpty()
-                ? selection.canConfirm()
-                    ? BLUE
-                    : MUTED
-                : actionError
-                    ? DARK_RED
-                    : BLUE;
+        int messageColor = actionMessage.isEmpty()
+            ? selection.canConfirm() ? BLUE : MUTED
+            : actionError ? DARK_RED : BLUE;
 
         drawText(
             context,
@@ -1190,8 +1166,8 @@ public final class QuestSpeciesSelector extends Screen {
             context,
             QuestSpeciesClient.getStatus()
                 == QuestSpeciesClient.Status.ERROR
-                ? "RETRY"
-                : "REFRESH",
+                    ? "RETRY"
+                    : "REFRESH",
             REFRESH_X,
             BUTTON_Y,
             REFRESH_W,
@@ -1227,11 +1203,10 @@ public final class QuestSpeciesSelector extends Screen {
     }
 
     // --------------------------------------------------
-    // SPECIES SELECTION
+    // SELECTION ACTIONS
     // --------------------------------------------------
 
-    private void toggleSpecies(
-            String id) {
+    private void toggleSpecies(String id) {
 
         QuestSpeciesSelection.ToggleResult result =
             selection.toggle(id);
@@ -1240,41 +1215,29 @@ public final class QuestSpeciesSelector extends Screen {
 
             case ADDED -> {
 
-                actionMessage = "";
+                clearActionMessage();
 
-                selectedScroll =
-                    maxSelectedScroll();
+                selectedScroll = maxSelectedScroll();
             }
 
-            case REMOVED -> {
+            case REMOVED -> clearActionMessage();
 
-                actionMessage = "";
-            }
+            case LIMIT_REACHED -> showError(
+                "Maximum "
+                    + selection.getSelectionLimit()
+                    + " Pokemon per group."
+            );
 
-            case LIMIT_REACHED -> {
-
-                actionMessage =
-                    "Maximum "
-                        + selection.getSelectionLimit()
-                        + " Pokemon per group.";
-
-                actionError = true;
-            }
-
-            case UNAVAILABLE -> {
-
-                actionMessage =
-                    "This Pokemon is unavailable.";
-
-                actionError = true;
-            }
+            case UNAVAILABLE -> showError(
+                "This Pokemon is unavailable."
+            );
         }
 
         clampScroll();
     }
 
     // --------------------------------------------------
-    // REFRESH CATALOG
+    // REFRESH AND RETRY
     // --------------------------------------------------
 
     private void refreshCatalog() {
@@ -1284,6 +1247,8 @@ public final class QuestSpeciesSelector extends Screen {
             return;
         }
 
+        pendingInitialRequest = false;
+
         boolean requested =
             QuestSpeciesClient.refreshCatalog();
 
@@ -1291,13 +1256,14 @@ public final class QuestSpeciesSelector extends Screen {
 
         speciesScroll = 0;
 
-        actionMessage =
-            requested
-                ? ""
-                : QuestSpeciesClient
-                    .getStatusMessage();
+        clearActionMessage();
 
-        actionError = !requested;
+        if (!requested) {
+
+            showError(
+                QuestSpeciesClient.getStatusMessage()
+            );
+        }
 
         clampScroll();
     }
@@ -1312,6 +1278,11 @@ public final class QuestSpeciesSelector extends Screen {
             double mouseY,
             int button) {
 
+        if (finished) {
+
+            return true;
+        }
+
         if (button != 0) {
 
             return super.mouseClicked(
@@ -1324,92 +1295,93 @@ public final class QuestSpeciesSelector extends Screen {
         double mx = localX(mouseX);
         double my = localY(mouseY);
 
-        // Type filter arrows.
+        if (!inside(
+                mx, my,
+                SEARCH_X, SEARCH_Y,
+                SEARCH_W, SEARCH_H)) {
+
+            clearSearchFocus();
+        }
+
+        // Previous type.
 
         if (inside(
                 mx, my,
-                FILTER_X,
-                FILTER_Y,
-                20,
-                FILTER_H)) {
+                FILTER_X, FILTER_Y,
+                20, FILTER_H)) {
 
             cycleType(-1);
 
             return true;
         }
 
+        // Next type.
+
         if (inside(
                 mx, my,
                 FILTER_X + FILTER_W - 20,
                 FILTER_Y,
-                20,
-                FILTER_H)) {
+                20, FILTER_H)) {
 
             cycleType(1);
 
             return true;
         }
 
-        // Available species rows.
+        // Available species.
 
         if (inside(
                 mx, my,
-                LIST_X + 2,
-                LIST_Y,
-                LIST_W - 9,
-                LIST_H)) {
+                LIST_X + 2, LIST_Y,
+                LIST_W - 9, LIST_H)) {
+
+            if (selection.syncCatalog()) {
+
+                speciesScroll = 0;
+
+                clampScroll();
+
+                return true;
+            }
 
             int row = (int)(
-                (my - LIST_Y)
-                    / ROW_HEIGHT
+                (my - LIST_Y) / ROW_HEIGHT
             );
 
-            int index =
-                speciesScroll + row;
+            int index = speciesScroll + row;
 
             List<SpeciesEntry> entries =
                 selection.getFiltered();
 
-            if (index >= 0
-                    && index < entries.size()) {
+            if (index >= 0 && index < entries.size()) {
 
-                toggleSpecies(
-                    entries.get(index).id()
-                );
+                toggleSpecies(entries.get(index).id());
             }
 
             return true;
         }
 
-        // Selected species rows.
-        // Clicking a row removes that species.
+        // Selected species.
 
         if (inside(
                 mx, my,
-                SELECTED_X + 2,
-                SELECTED_Y,
-                SELECTED_W - 9,
-                LIST_H)) {
+                SELECTED_X + 2, SELECTED_Y,
+                SELECTED_W - 9, LIST_H)) {
 
             int row = (int)(
-                (my - SELECTED_Y)
-                    / ROW_HEIGHT
+                (my - SELECTED_Y) / ROW_HEIGHT
             );
 
-            int index =
-                selectedScroll + row;
+            int index = selectedScroll + row;
 
             List<String> selected =
                 selection.getSelectedIds();
 
-            if (index >= 0
-                    && index < selected.size()) {
+            if (index >= 0 && index < selected.size()) {
 
-                selection.remove(
-                    selected.get(index)
-                );
+                selection.remove(selected.get(index));
 
-                actionMessage = "";
+                clearActionMessage();
 
                 clampScroll();
             }
@@ -1417,62 +1389,60 @@ public final class QuestSpeciesSelector extends Screen {
             return true;
         }
 
-        // Clear selection.
+        // Clear.
 
         if (inside(
                 mx, my,
-                CLEAR_X,
-                BUTTON_Y,
-                CLEAR_W,
-                BUTTON_H)) {
+                CLEAR_X, BUTTON_Y,
+                CLEAR_W, BUTTON_H)) {
 
-            selection.clearSelection();
+            if (selection.getSelectedCount() > 0) {
 
-            selectedScroll = 0;
+                selection.clearSelection();
 
-            actionMessage = "";
+                selectedScroll = 0;
+
+                clearActionMessage();
+            }
 
             return true;
         }
 
-        // Refresh server catalog.
+        // Refresh.
 
         if (inside(
                 mx, my,
-                REFRESH_X,
-                BUTTON_Y,
-                REFRESH_W,
-                BUTTON_H)) {
+                REFRESH_X, BUTTON_Y,
+                REFRESH_W, BUTTON_H)) {
 
             refreshCatalog();
 
             return true;
         }
 
-        // Cancel selection.
+        // Cancel.
 
         if (inside(
                 mx, my,
-                CANCEL_X,
-                BUTTON_Y,
-                CANCEL_W,
-                BUTTON_H)) {
+                CANCEL_X, BUTTON_Y,
+                CANCEL_W, BUTTON_H)) {
 
             close();
 
             return true;
         }
 
-        // Confirm selection.
+        // Confirm.
 
         if (inside(
                 mx, my,
-                CONFIRM_X,
-                BUTTON_Y,
-                CONFIRM_W,
-                BUTTON_H)) {
+                CONFIRM_X, BUTTON_Y,
+                CONFIRM_W, BUTTON_H)) {
 
-            confirm();
+            if (selection.canConfirm()) {
+
+                confirm();
+            }
 
             return true;
         }
@@ -1495,6 +1465,11 @@ public final class QuestSpeciesSelector extends Screen {
             double horizontalAmount,
             double verticalAmount) {
 
+        if (finished) {
+
+            return true;
+        }
+
         double mx = localX(mouseX);
         double my = localY(mouseY);
 
@@ -1512,10 +1487,8 @@ public final class QuestSpeciesSelector extends Screen {
 
         if (inside(
                 mx, my,
-                LIST_X,
-                LIST_Y,
-                LIST_W,
-                LIST_H)) {
+                LIST_X, LIST_Y,
+                LIST_W, LIST_H)) {
 
             speciesScroll += direction * 3;
 
@@ -1526,10 +1499,8 @@ public final class QuestSpeciesSelector extends Screen {
 
         if (inside(
                 mx, my,
-                SELECTED_X,
-                SELECTED_Y,
-                SELECTED_W,
-                LIST_H)) {
+                SELECTED_X, SELECTED_Y,
+                SELECTED_W, LIST_H)) {
 
             selectedScroll += direction;
 
@@ -1540,10 +1511,8 @@ public final class QuestSpeciesSelector extends Screen {
 
         if (inside(
                 mx, my,
-                FILTER_X,
-                FILTER_Y,
-                FILTER_W,
-                FILTER_H)) {
+                FILTER_X, FILTER_Y,
+                FILTER_W, FILTER_H)) {
 
             cycleType(direction);
 
@@ -1568,6 +1537,11 @@ public final class QuestSpeciesSelector extends Screen {
             int scanCode,
             int modifiers) {
 
+        if (finished) {
+
+            return true;
+        }
+
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
 
             close();
@@ -1576,8 +1550,7 @@ public final class QuestSpeciesSelector extends Screen {
         }
 
         if (keyCode == GLFW.GLFW_KEY_ENTER
-                && (modifiers
-                    & GLFW.GLFW_MOD_CONTROL) != 0) {
+                && (modifiers & GLFW.GLFW_MOD_CONTROL) != 0) {
 
             confirm();
 
@@ -1597,20 +1570,28 @@ public final class QuestSpeciesSelector extends Screen {
 
     private void confirm() {
 
-        if (finished) {
+        if (finished || client == null) {
 
             return;
         }
 
-        selection.syncCatalog();
+        if (client.player == null) {
+
+            return;
+        }
+
+        if (selection.syncCatalog()) {
+
+            speciesScroll = 0;
+
+            clampScroll();
+        }
 
         if (!selection.canConfirm()) {
 
-            actionMessage =
-                selection
-                    .getConfirmationMessage();
-
-            actionError = true;
+            showError(
+                selection.getConfirmationMessage()
+            );
 
             return;
         }
@@ -1618,20 +1599,23 @@ public final class QuestSpeciesSelector extends Screen {
         List<String> confirmed =
             selection.confirmSelection();
 
+        // Update the parent's temporary draft before
+        // Minecraft initializes the parent screen.
+        //
+        // The callback must not send mutation packets
+        // or open another screen.
+
         finished = true;
 
-        if (client != null) {
+        pendingInitialRequest = false;
 
-            client.setScreen(parent);
-        }
+        confirmationListener.accept(confirmed);
 
-        confirmationListener.accept(
-            confirmed
-        );
+        client.setScreen(parent);
     }
 
     // --------------------------------------------------
-    // CANCEL AND RETURN
+    // CANCELLATION
     // --------------------------------------------------
 
     @Override
@@ -1643,6 +1627,10 @@ public final class QuestSpeciesSelector extends Screen {
         }
 
         finished = true;
+
+        pendingInitialRequest = false;
+
+        // No callback is invoked when cancelling.
 
         if (client != null) {
 
