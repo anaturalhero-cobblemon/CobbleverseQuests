@@ -249,6 +249,53 @@ CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, event -> {
                     }
                 }
 
+                // TEMPORARY WILD POKEMON DIAGNOSTIC
+                try {
+                    var actors = new java.util.ArrayList<
+                        com.cobblemon.mod.common.api.battles.model.actor.BattleActor
+                    >();
+
+                    actors.addAll(event.getWinners());
+                    actors.addAll(event.getLosers());
+
+                    for (var actor : actors) {
+                        if (!actor.getClass().getName().equals(
+                            "com.cobblemon.mod.common.battles.actor.PokemonBattleActor"
+                        )) {
+                            continue;
+                        }
+
+                        for (var battlePokemon : actor.getPokemonList()) {
+                            var pokemon = battlePokemon.getOriginalPokemon();
+
+                            LOGGER.info(
+                                "[CQ-WILD] Species={}",
+                                pokemon.getSpecies()
+                                    .getResourceIdentifier()
+                            );
+
+                            LOGGER.info(
+                                "[CQ-WILD] Primary type={}",
+                                pokemon.getPrimaryType().getName()
+                            );
+
+                            LOGGER.info(
+                                "[CQ-WILD] Secondary type={}",
+                                pokemon.getSecondaryType() == null
+                                    ? "none"
+                                    : pokemon.getSecondaryType().getName()
+                            );
+                        }
+                    }
+
+                } catch (Exception | LinkageError ex) {
+                    LOGGER.warn(
+                        "[CQ-WILD] Pokemon diagnostic failed",
+                        ex
+                    );
+                }
+
+
                 LOGGER.info("[CQ-BATTLE] ===== END RESULT =====");
 
             } catch (Exception | LinkageError ex) {
