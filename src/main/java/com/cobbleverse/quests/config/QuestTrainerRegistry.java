@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 public final class QuestTrainerRegistry {
 
@@ -87,6 +88,95 @@ private static List<TrainerEntry> prepareCatalog(
     );
 
     return List.copyOf(result);
+}
+
+// --------------------------------------------------
+// RCT TRAINER VALIDATION
+// --------------------------------------------------
+
+// --------------------------------------------------
+// RCT TRAINER CATALOG
+// --------------------------------------------------
+
+public static List<TrainerEntry> getRCTCatalog() {
+
+    if (!FabricLoader.getInstance()
+            .isModLoaded("rctmod")) {
+
+        return List.of();
+    }
+
+    List<TrainerEntry> entries = new ArrayList<>();
+
+    try {
+
+        Class<?> rctClass = Class.forName(
+            "com.gitlab.srcmc.rctmod.api.RCTMod"
+        );
+
+        Object rct = rctClass
+            .getMethod("getInstance")
+            .invoke(null);
+
+        Object manager = rctClass
+            .getMethod("getTrainerManager")
+            .invoke(rct);
+
+        boolean loading = Boolean.TRUE.equals(
+            manager.getClass()
+                .getMethod("isLoading")
+                .invoke(manager)
+        );
+
+        if (loading) {
+            return List.of();
+        }
+
+        Object result = manager.getClass()
+            .getMethod("getAllData", String[].class)
+            .invoke(manager, (Object) new String[0]);
+
+        if (!(result instanceof Stream<?> stream)) {
+            return List.of();
+        }
+
+        try (stream) {
+
+            stream.sequential().forEach(raw -> {
+
+                if (!(raw instanceof Map.Entry<?, ?> entry)) {
+                    return;
+                }
+
+                if (!(entry.getKey() instanceof String id)) {
+                    return;
+                }
+
+                if (id.isBlank()) {
+                    return;
+                }
+
+                entries.add(
+                    new TrainerEntry(
+                        id,
+                        id,
+                        "RCT"
+                    )
+                );
+            });
+        }
+
+        return prepareCatalog(entries);
+
+    } catch (Exception | LinkageError ex) {
+
+        CobbleverseQuests.LOGGER.warn(
+            "Unable to build RCT trainer catalog.",
+            ex
+        );
+
+        return List.of();
+    }
 }
 
 // --------------------------------------------------
