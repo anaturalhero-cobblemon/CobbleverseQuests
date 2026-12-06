@@ -91,10 +91,15 @@ ClientPlayNetworking.registerGlobalReceiver(
 
 context.client().execute(() -> {
 
-    if (context.client().currentScreen
-            instanceof QuestEditScreen editor) {
+if (context.client().currentScreen
+        instanceof QuestObjectiveScreen objectiveEditor) {
 
-        editor.applyAdminData(data);
+    objectiveEditor.applyAdminData(data);
+
+} else if (context.client().currentScreen
+        instanceof QuestEditScreen editor) {
+
+    editor.applyAdminData(data);
 
     } else if (context.client().currentScreen
             instanceof QuestAdminScreen screen) {
