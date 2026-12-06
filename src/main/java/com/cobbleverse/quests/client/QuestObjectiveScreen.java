@@ -425,7 +425,7 @@ if(catching()){
         );
     }
 }
-            }
+            
             button(c,"+ ADD CONDITION GROUP",16,264,428,20,editable()&&draft.canAddGroup(),mx,my);
             // Objective preview panel.
 borderedPanel(c,16,290,428,36,BLUE,0xFFC5E5F3,0xFFFFFFFF);
