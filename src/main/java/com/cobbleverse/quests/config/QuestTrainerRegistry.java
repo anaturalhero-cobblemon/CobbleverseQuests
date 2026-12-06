@@ -236,7 +236,83 @@ public static Lookup lookupRCT(String id) {
         }
     }
 
-    public static Lookup lookupTBCS(String id) {
+// --------------------------------------------------
+// TBCS TRAINER CATALOG
+// --------------------------------------------------
+
+public static List<TrainerEntry> getTBCSCatalog() {
+
+    if (!FabricLoader.getInstance()
+            .isModLoaded("tbcs")) {
+
+        return List.of();
+    }
+
+    List<TrainerEntry> entries = new ArrayList<>();
+
+    try {
+
+        Class<?> tbcsClass = Class.forName(
+            "com.gitlab.srcmc.tbcs.api.TBCS"
+        );
+
+        Object tbcs = tbcsClass
+            .getMethod("getInstance")
+            .invoke(null);
+
+        Object registry = tbcsClass
+            .getMethod("getTrainerRegistry")
+            .invoke(tbcs);
+
+        Object result = registry.getClass()
+            .getMethod("getIds")
+            .invoke(registry);
+
+        if (!(result instanceof java.util.Set<?> ids)) {
+            return List.of();
+        }
+
+        for (Object raw : ids) {
+
+            if (raw == null) {
+                continue;
+            }
+
+            String id = String.valueOf(raw);
+
+            if (!id.startsWith("tbcs:")
+                    || id.length() <= 5) {
+
+                continue;
+            }
+
+            entries.add(
+                new TrainerEntry(
+                    id,
+                    id,
+                    "TBCS"
+                )
+            );
+        }
+
+        return prepareCatalog(entries);
+
+    } catch (Exception | LinkageError ex) {
+
+        CobbleverseQuests.LOGGER.warn(
+            "Unable to build TBCS trainer catalog.",
+            ex
+        );
+
+        return List.of();
+    }
+}
+
+// --------------------------------------------------
+// TBCS TRAINER VALIDATION
+// --------------------------------------------------
+
+public static Lookup lookupTBCS(String id) {
 
         if (id == null || !id.startsWith("tbcs:")) {
             return Lookup.NOT_FOUND;
