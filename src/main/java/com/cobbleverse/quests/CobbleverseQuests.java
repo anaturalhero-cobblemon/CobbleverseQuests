@@ -353,7 +353,113 @@ try {
         }
     }
 
-    LOGGER.info("[TrainerRegistryDebug] Diagnostics complete");
+    // --------------------------------------------------
+// COMBINED TRAINER CATALOG DIAGNOSTICS
+// --------------------------------------------------
+
+try {
+
+    long started = System.nanoTime();
+
+    var catalog =
+        com.cobbleverse.quests.config.QuestTrainerRegistry
+            .refreshTrainerCatalog();
+
+    long elapsedMs =
+        (System.nanoTime() - started) / 1_000_000L;
+
+    long rctCount = catalog.stream()
+        .filter(entry -> "RCT".equals(entry.source()))
+        .count();
+
+    long tbcsCount = catalog.stream()
+        .filter(entry -> "TBCS".equals(entry.source()))
+        .count();
+
+    long resolvedNames = catalog.stream()
+        .filter(entry -> !entry.id().equals(entry.name()))
+        .count();
+
+    LOGGER.info(
+        "[TrainerCatalogDebug] Total={}",
+        catalog.size()
+    );
+
+    LOGGER.info(
+        "[TrainerCatalogDebug] RCT count={}",
+        rctCount
+    );
+
+    LOGGER.info(
+        "[TrainerCatalogDebug] TBCS count={}",
+        tbcsCount
+    );
+
+    LOGGER.info(
+        "[TrainerCatalogDebug] Resolved names={}",
+        resolvedNames
+    );
+
+    LOGGER.info(
+        "[TrainerCatalogDebug] Fallback names={}",
+        catalog.size() - resolvedNames
+    );
+
+    LOGGER.info(
+        "[TrainerCatalogDebug] Build time={}ms",
+        elapsedMs
+    );
+
+    for (String source : java.util.List.of(
+            "RCT", "TBCS")) {
+
+        catalog.stream()
+            .filter(entry ->
+                source.equals(entry.source()))
+            .limit(10)
+            .forEach(entry -> LOGGER.info(
+                "[TrainerCatalogDebug] Source={} ID={} Name={}",
+                entry.source(),
+                entry.id(),
+                entry.name()
+            ));
+    }
+
+    for (String id : java.util.List.of(
+            "kanto_brock",
+            "kanto_misty",
+            "tbcs:roy")) {
+
+        var matches = catalog.stream()
+            .filter(entry -> id.equals(entry.id()))
+            .toList();
+
+        LOGGER.info(
+            "[TrainerCatalogDebug] Target ID={} Found={}",
+            id,
+            !matches.isEmpty()
+        );
+
+        for (var entry : matches) {
+
+            LOGGER.info(
+                "[TrainerCatalogDebug] Target Source={} ID={} Name={}",
+                entry.source(),
+                entry.id(),
+                entry.name()
+            );
+        }
+    }
+
+} catch (Exception | LinkageError ex) {
+
+    LOGGER.warn(
+        "[TrainerCatalogDebug] Catalog diagnostics failed",
+        ex
+    );
+}
+
+LOGGER.info("[TrainerRegistryDebug] Diagnostics complete");
 }
 
     private void registerCobblemonEvents() {
