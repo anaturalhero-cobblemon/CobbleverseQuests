@@ -208,6 +208,12 @@ public final class QuestObjectiveDraft {
 
     private final String originalMatchMode;
 
+    private final String originalWinCondition;
+
+    private final String originalTrainerTarget;
+
+    private final String originalTrainerDisplayName;
+
     private final List<ConditionGroup>
         originalGroups;
 
@@ -220,6 +226,12 @@ public final class QuestObjectiveDraft {
     private String requiredText;
 
     private String matchMode;
+
+    private String winCondition;
+
+    private String trainerTarget;
+
+    private String trainerDisplayName;
 
     private final List<ConditionGroup> groups =
         new ArrayList<>();
@@ -284,7 +296,32 @@ public final class QuestObjectiveDraft {
             );
         }
 
+
+        winCondition = original.winCondition == null
+            ? "TOTAL"
+            : original.winCondition;
+
+        trainerTarget =
+            "battle_trainer".equals(
+                normalize(original.objective)
+            ) && original.target != null
+                ? original.target
+                : "*";
+
+        trainerDisplayName =
+            original.trainerDisplayName == null
+                ? ""
+                : original.trainerDisplayName;
+
+        originalWinCondition = winCondition;
+
+        originalTrainerTarget = trainerTarget;
+
+        originalTrainerDisplayName =
+            trainerDisplayName;
+
         importConditions(original);
+
 
         // Capture the converted editor state
         // as the original baseline.
@@ -671,6 +708,174 @@ public final class QuestObjectiveDraft {
 
         return success();
     }
+
+    // --------------------------------------------------
+    // BATTLE SETTINGS
+    // --------------------------------------------------
+
+    public boolean isBattle() {
+
+        return QuestObjectiveValidator
+            .isBattleObjective(objective.getId());
+    }
+
+    public boolean isWildBattle() {
+
+        return "battle_wild".equals(
+            objective.getId()
+        );
+    }
+
+    public boolean isTrainerBattle() {
+
+        return "battle_trainer".equals(
+            objective.getId()
+        );
+    }
+
+    public boolean supportsPokemonConditions() {
+
+        return isCatching() || isWildBattle();
+    }
+
+    public String getWinCondition() {
+
+        return winCondition;
+    }
+
+    public Result setWinCondition(String value) {
+
+        Result permission = editingPermission();
+
+        if (!permission.valid()) {
+            return permission;
+        }
+
+        if (!isBattle()) {
+            return failure(
+                "Select a battle objective first."
+            );
+        }
+
+        if (!QuestObjectiveValidator
+                .isValidWinCondition(value)) {
+
+            return failure(
+                "Invalid battle win condition."
+            );
+        }
+
+        winCondition = value;
+
+        return success();
+    }
+
+    public String getTrainerTarget() {
+
+        return trainerTarget;
+    }
+
+    public Result setTrainerTarget(String value) {
+
+        Result permission = editingPermission();
+
+        if (!permission.valid()) {
+            return permission;
+        }
+
+        if (!isTrainerBattle()) {
+            return failure(
+                "Select a trainer battle objective."
+            );
+        }
+
+        if (value == null) {
+            value = "";
+        }
+
+        // Allow temporary empty input while editing.
+
+        if (value.length()
+                > QuestObjectiveValidator
+                    .MAX_TRAINER_ID_LENGTH) {
+
+            return failure(
+                "Trainer ID is too long."
+            );
+        }
+
+        if (!value.isEmpty()
+                && !"*".equals(value)
+                && !QuestObjectiveValidator
+                    .isValidTrainerId(value)) {
+
+            return failure(
+                "Invalid trainer ID."
+            );
+        }
+
+        trainerTarget = value;
+
+        return success();
+    }
+
+    public String getTrainerDisplayName() {
+
+        return trainerDisplayName;
+    }
+
+    public Result setTrainerDisplayName(
+            String value) {
+
+        Result permission = editingPermission();
+
+        if (!permission.valid()) {
+            return permission;
+        }
+
+        if (!isTrainerBattle()) {
+            return failure(
+                "Select a trainer battle objective."
+            );
+        }
+
+        if (value == null) {
+            value = "";
+        }
+
+        if (value.length()
+                > QuestObjectiveValidator
+                    .MAX_TRAINER_NAME_LENGTH
+                || value.chars().anyMatch(
+                    c -> Character.isISOControl(c)
+                        || c == 0x00A7
+                )) {
+
+            return failure(
+                "Invalid trainer display name."
+            );
+        }
+
+        trainerDisplayName = value;
+
+        return success();
+    }
+
+    public String getSaveWinCondition() {
+
+        return isBattle()
+            ? winCondition
+            : "TOTAL";
+    }
+
+    public String getSaveTrainerDisplayName() {
+
+        return isTrainerBattle()
+                && !"*".equals(trainerTarget)
+            ? trainerDisplayName.trim()
+            : "";
+    }
+
 
     // --------------------------------------------------
     // REQUIRED QUANTITY
@@ -1099,6 +1304,7 @@ public final class QuestObjectiveDraft {
     // UNSAVED CHANGE DETECTION
     // --------------------------------------------------
 
+
     public boolean isDirty() {
 
         return objective != originalObjective
@@ -1111,6 +1317,21 @@ public final class QuestObjectiveDraft {
             || !Objects.equals(
                 matchMode,
                 originalMatchMode
+            )
+
+            || !Objects.equals(
+                winCondition,
+                originalWinCondition
+            )
+
+            || !Objects.equals(
+                trainerTarget,
+                originalTrainerTarget
+            )
+
+            || !Objects.equals(
+                trainerDisplayName,
+                originalTrainerDisplayName
             )
 
             || !groups.equals(
@@ -1128,10 +1349,20 @@ public final class QuestObjectiveDraft {
         matchMode =
             originalMatchMode;
 
+        winCondition =
+            originalWinCondition;
+
+        trainerTarget =
+            originalTrainerTarget;
+
+        trainerDisplayName =
+            originalTrainerDisplayName;
+
         groups.clear();
 
         groups.addAll(originalGroups);
     }
+
 
     // --------------------------------------------------
     // SERVER OBJECTIVE REPRESENTATION
@@ -1151,7 +1382,9 @@ public final class QuestObjectiveDraft {
 
     public String getSaveTarget() {
 
-        return "*";
+        return isTrainerBattle()
+            ? trainerTarget
+            : "*";
     }
 
     public String getSaveMatchMode() {
@@ -1206,7 +1439,9 @@ public final class QuestObjectiveDraft {
                 getSaveTarget(),
                 getSaveMatchMode(),
                 getSaveConditions(),
-                required
+                required,
+                getSaveWinCondition(),
+                getSaveTrainerDisplayName()
             );
 
         return new Result(
@@ -1226,7 +1461,9 @@ public final class QuestObjectiveDraft {
             getSaveTarget(),
             getSaveMatchMode(),
             getSaveConditions(),
-            getRequired()
+            getRequired(),
+            getSaveWinCondition(),
+            getSaveTrainerDisplayName()
         );
     }
 
