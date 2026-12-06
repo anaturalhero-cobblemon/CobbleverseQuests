@@ -216,15 +216,13 @@ CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, event -> {
                 // Collect unique player UUIDs.
 
                 for (var actor : event.getWinners()) {
-                    winners.addAll(
-                        actor.getPlayerUUIDs()
-                    );
+                    actor.getPlayerUUIDs()
+                        .forEach(winners::add);
                 }
 
                 for (var actor : event.getLosers()) {
-                    losers.addAll(
-                        actor.getPlayerUUIDs()
-                    );
+                    actor.getPlayerUUIDs()
+                        .forEach(losers::add);
                 }
 
                 // Extract wild opponent information.
@@ -304,8 +302,8 @@ CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, event -> {
 
                     for (var actor : actors) {
 
-                        if (!actor.getPlayerUUIDs()
-                                .isEmpty()) {
+                        if (actor.getPlayerUUIDs()
+                                .iterator().hasNext()) {
                             continue;
                         }
 
