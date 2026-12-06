@@ -103,24 +103,48 @@ com.cobbleverse.quests.network.QuestSpeciesNetworking
     }
 
     private void registerCobblemonEvents() {
-        CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, event -> {
-            ServerPlayerEntity player = event.getPlayer();
-            String speciesId = event.getPokemon().getSpecies().getResourceIdentifier().toString().toLowerCase();
-            String speciesPath = event.getPokemon().getSpecies().getResourceIdentifier().getPath().toLowerCase();
-            String primaryType = event.getPokemon().getSpecies().getPrimaryType().getName().toLowerCase();
-            ProgressStore.increment(player, "catch_any", "*", 1);
-            ProgressStore.increment(player, "catch_species", speciesId, 1);
-            ProgressStore.increment(player, "catch_species", speciesPath, 1);
-            ProgressStore.increment(player, "catch_type", primaryType, 1);
-            java.util.Set<String> types = new java.util.HashSet<>();
-            types.add(primaryType);
-            if (event.getPokemon().getSpecies().getSecondaryType() != null) {
-                String secondaryType = event.getPokemon().getSpecies().getSecondaryType().getName().toLowerCase();
-                types.add(secondaryType);
-                ProgressStore.increment(player, "catch_type", secondaryType, 1);
-            }
-            ProgressStore.incrementPokemonEvent(player, "catch_species", speciesId, types);
-        });
+
+CobblemonEvents.POKEMON_CAPTURED.subscribe(Priority.NORMAL, event -> {
+    ServerPlayerEntity player = event.getPlayer();
+
+    String speciesId = event.getPokemon()
+        .getSpecies()
+        .getResourceIdentifier()
+        .toString()
+        .toLowerCase(java.util.Locale.ROOT);
+
+    java.util.Set<String> types =
+        new java.util.HashSet<>();
+
+    types.add(
+        event.getPokemon()
+            .getSpecies()
+            .getPrimaryType()
+            .getName()
+            .toLowerCase(java.util.Locale.ROOT)
+    );
+
+    if (event.getPokemon()
+            .getSpecies()
+            .getSecondaryType() != null) {
+
+        types.add(
+            event.getPokemon()
+                .getSpecies()
+                .getSecondaryType()
+                .getName()
+                .toLowerCase(java.util.Locale.ROOT)
+        );
+    }
+
+    ProgressStore.incrementPokemonEvent(
+        player,
+        "catch_species",
+        speciesId,
+        types
+    );
+});
+
 
         CobblemonEvents.BATTLE_VICTORY.subscribe(Priority.NORMAL, event -> {
             if (event.getWasWildCapture()) return;
