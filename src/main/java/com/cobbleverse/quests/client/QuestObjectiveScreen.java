@@ -683,9 +683,7 @@ panel(
 button(
     c,"BROWSE",
     350,206,84,22,
-    editable()&&QuestTrainerClient.canRequest()
-        ||editable()&&QuestTrainerClient.isReady()
-        ||editable()&&QuestTrainerClient.isLoading(),
+    editable(),
     mx,my
 );
 
@@ -961,17 +959,12 @@ if(draft!=null&&hit(mx,my,124,346,118,22)){show(Modal.PREVIEW);return true;}
 if(editable()&&draft.isTrainerBattle()){
     if(specificTrainer()){
 
-        if(hit(mx,my,350,206,84,22)){
+if(hit(mx,my,350,206,84,22)){
 
-            if(QuestTrainerClient.canRequest()
-                    ||QuestTrainerClient.isReady()
-                    ||QuestTrainerClient.isLoading()){
+    openTrainerSelector();
 
-                openTrainerSelector();
-            }
-
-            return true;
-        }
+    return true;
+}
 
         if(hit(mx,my,26,176,132,18)){
 
