@@ -473,11 +473,17 @@ public final class ProgressStore {
     // PLAYER POSITION TRACKING
     // --------------------------------------------------
 
-    public static Vec3d getLastPosition(
-            UUID uuid) {
+public static Vec3d getLastPosition(
+        UUID uuid) {
 
-        return LAST_POSITIONS.get(uuid);
-    }
+    return LAST_POSITIONS.get(uuid);
+}
+
+public static void clearLastPosition(
+        UUID uuid) {
+
+    LAST_POSITIONS.remove(uuid);
+}
 
     public static void setLastPosition(
             UUID uuid,
