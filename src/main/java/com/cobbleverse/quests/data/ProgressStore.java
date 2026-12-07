@@ -606,7 +606,11 @@ if (after == quest.required) {
 
         if (changed) {
 
-            save();
+            if (requiresImmediateSave) {
+                save();
+            } else {
+                markDirty();
+            }
         }
     }
 
@@ -621,7 +625,6 @@ if (after == quest.required) {
             Set<String> types) {
 
         if (!progressReady) {
-
             return;
         }
 
@@ -631,25 +634,21 @@ if (after == quest.required) {
         resetIfNeeded(progress);
 
         boolean changed = false;
+        boolean requiresImmediateSave = false;
 
-        for (
-            QuestDefinition quest
-                : QuestRotationStore.active()
-        ) {
+        for (QuestDefinition quest
+                : QuestRotationStore.active()) {
 
             if (!QuestMatcher.matchesCapture(
-        quest,
-        speciesId,
-        types)) {
+                    quest,
+                    speciesId,
+                    types)) {
 
-    continue;
-}
+                continue;
+            }
 
             Map<String, Integer> bucket =
-                bucket(
-                    progress,
-                    quest.period
-                );
+                bucket(progress, quest.period);
 
             int before =
                 bucket.getOrDefault(
@@ -658,7 +657,6 @@ if (after == quest.required) {
                 );
 
             if (before >= quest.required) {
-
                 continue;
             }
 
@@ -676,6 +674,8 @@ if (after == quest.required) {
 
             if (after == quest.required) {
 
+                requiresImmediateSave = true;
+
                 player.sendMessage(
                     Text.literal(
                         "§aQuest complete: §f"
@@ -690,23 +690,28 @@ if (after == quest.required) {
 
         if (changed) {
 
-            save();
+            if (requiresImmediateSave) {
+                save();
+            } else {
+                markDirty();
+            }
         }
     }
+
 
     // --------------------------------------------------
     // BATTLE QUEST PROGRESS
     // --------------------------------------------------
 
-public static synchronized void recordBattleResult(
-        ServerPlayerEntity player,
-        String battleType,
-        String speciesId,
-        Set<String> types,
-        Set<String> rctTrainerIds,
-        Set<String> tbcsTrainerIds,
-        boolean won,
-        boolean forfeited) {
+    public static synchronized void recordBattleResult(
+            ServerPlayerEntity player,
+            String battleType,
+            String speciesId,
+            Set<String> types,
+            Set<String> rctTrainerIds,
+            Set<String> tbcsTrainerIds,
+            boolean won,
+            boolean forfeited) {
 
         if (!progressReady || player == null) {
             return;
@@ -718,6 +723,7 @@ public static synchronized void recordBattleResult(
         resetIfNeeded(progress);
 
         boolean changed = false;
+        boolean requiresImmediateSave = false;
 
         for (QuestDefinition quest
                 : QuestRotationStore.active()) {
@@ -738,7 +744,6 @@ public static synchronized void recordBattleResult(
 
                 case "battle_win" -> {
 
-                    // General battle objectives.
                     matches = "*".equals(
                         quest.target
                     );
@@ -755,41 +760,47 @@ public static synchronized void recordBattleResult(
                         );
                 }
 
-case "battle_trainer" -> {
+                case "battle_trainer" -> {
 
-    if ("trainer".equals(battleType)) {
+                    if ("trainer".equals(battleType)) {
 
-        String source = quest.trainerSource == null
-            ? "ANY"
-            : quest.trainerSource;
+                        String source =
+                            quest.trainerSource == null
+                                ? "ANY"
+                                : quest.trainerSource;
 
-        boolean rctMatch =
-            rctTrainerIds != null
-            && rctTrainerIds.contains(quest.target);
+                        boolean rctMatch =
+                            rctTrainerIds != null
+                            && rctTrainerIds.contains(
+                                quest.target
+                            );
 
-        boolean tbcsMatch =
-            tbcsTrainerIds != null
-            && tbcsTrainerIds.contains(quest.target);
+                        boolean tbcsMatch =
+                            tbcsTrainerIds != null
+                            && tbcsTrainerIds.contains(
+                                quest.target
+                            );
 
-        if ("*".equals(quest.target)) {
+                        if ("*".equals(quest.target)) {
 
-            matches = "ANY".equals(source);
+                            matches = "ANY".equals(source);
 
-        } else {
+                        } else {
 
-            matches = switch (source) {
+                            matches = switch (source) {
 
-                case "RCT" -> rctMatch;
+                                case "RCT" -> rctMatch;
 
-                case "TBCS" -> tbcsMatch;
+                                case "TBCS" -> tbcsMatch;
 
-                case "ANY" -> rctMatch || tbcsMatch;
+                                case "ANY" ->
+                                    rctMatch || tbcsMatch;
 
-                default -> false;
-            };
-        }
-    }
-}
+                                default -> false;
+                            };
+                        }
+                    }
+                }
 
                 default -> {
                     continue;
@@ -838,8 +849,8 @@ case "battle_trainer" -> {
 
             } else if (consecutive) {
 
-                // Only matching incomplete streaks
-                // are reset by losses or forfeits.
+                // Reset matching incomplete streaks
+                // after losses or forfeits.
 
                 after = 0;
             }
@@ -857,6 +868,8 @@ case "battle_trainer" -> {
 
             if (after == quest.required) {
 
+                requiresImmediateSave = true;
+
                 player.sendMessage(
                     Text.literal(
                         "§aQuest complete: §f"
@@ -867,13 +880,13 @@ case "battle_trainer" -> {
                     false
                 );
 
-} else if (consecutive
-        && after == 0
-        && before > 0) {
+            } else if (consecutive
+                    && after == 0
+                    && before > 0) {
 
-    requiresImmediateSave = true;
+                requiresImmediateSave = true;
 
-    player.sendMessage(
+                player.sendMessage(
                     Text.literal(
                         "§cQuest win streak reset: §f"
                             + quest.title
@@ -887,6 +900,20 @@ case "battle_trainer" -> {
                 );
             }
         }
+
+        // Save critical battle progress immediately.
+        // Batch ordinary battle progress.
+
+        if (changed) {
+
+            if (requiresImmediateSave) {
+                save();
+            } else {
+                markDirty();
+            }
+        }
+    }
+
 
 // Save critical battle progress immediately.
 // Batch ordinary battle progress.
