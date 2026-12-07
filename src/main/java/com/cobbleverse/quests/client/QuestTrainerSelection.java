@@ -214,6 +214,17 @@ public final class QuestTrainerSelection {
 
         String query = normalize(search);
 
+        // Reuse the immutable catalog when
+        // no search or source filter is applied.
+
+        if (query.isEmpty()
+                && ALL_SOURCES.equals(sourceFilter)) {
+
+            filtered = catalog;
+
+            return;
+        }
+
         List<TrainerEntry> matches =
             new ArrayList<>();
 
