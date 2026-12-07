@@ -639,6 +639,21 @@ if (after == quest.required) {
         for (QuestDefinition quest
                 : QuestRotationStore.active()) {
 
+            if (quest.objective == null) {
+                continue;
+            }
+
+            String questObjective =
+                quest.objective.trim()
+                    .toLowerCase(Locale.ROOT);
+
+            if (!"catch_any".equals(questObjective)
+                    && !"catch_species".equals(questObjective)
+                    && !"catch_type".equals(questObjective)) {
+
+                continue;
+            }
+
             if (!QuestMatcher.matchesCapture(
                     quest,
                     speciesId,
