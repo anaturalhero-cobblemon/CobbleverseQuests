@@ -187,16 +187,23 @@ public final class QuestRotationStore {
         .toList();
 }
 
-public static synchronized List<QuestDefinition> active() {
+    public static synchronized List<QuestDefinition> active() {
 
-    List<QuestDefinition> result =
-        new ArrayList<>(daily());
+        refresh();
 
-    result.addAll(weekly());
-    result.addAll(events());
+        List<QuestDefinition> result =
+            new ArrayList<>();
 
-    return List.copyOf(result);
-}
+        if (ready) {
+
+            result.addAll(resolve(state.dailyIds));
+            result.addAll(resolve(state.weeklyIds));
+        }
+
+        result.addAll(events());
+
+        return List.copyOf(result);
+    }
 
     private static List<QuestDefinition> resolve(List<String> ids) {
         List<QuestDefinition> result = new ArrayList<>();
