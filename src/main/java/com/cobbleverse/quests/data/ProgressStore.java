@@ -589,9 +589,25 @@ boolean requiresImmediateSave = false;
 
             changed = true;
 
-            QuestNotifications.onProgress(
-                player, quest, before, after
-            );
+            if (after == quest.required) {
+
+                final int completedProgress = after;
+
+                completionNotifications.add(() ->
+                    QuestNotifications.onProgress(
+                        player,
+                        quest,
+                        before,
+                        completedProgress
+                    )
+                );
+
+            } else {
+
+                QuestNotifications.onProgress(
+                    player, quest, before, after
+                );
+            }
 
             if (after == quest.required) {
 
@@ -612,7 +628,13 @@ boolean requiresImmediateSave = false;
         if (changed) {
 
             if (requiresImmediateSave) {
-                save();
+
+                if (saveInternal()) {
+                    completionNotifications.forEach(
+                        Runnable::run
+                    );
+                }
+
             } else {
                 markDirty();
             }
@@ -640,7 +662,11 @@ boolean requiresImmediateSave = false;
 
         boolean changed = false;
         boolean requiresImmediateSave = false;
-
+                java.util.List<Runnable> completionNotifications =
+            new java.util.ArrayList<>();
+        java.util.List<Runnable> completionNotifications =
+            new java.util.ArrayList<>();
+        
         for (QuestDefinition quest
                 : QuestRotationStore.active()) {
 
@@ -692,9 +718,25 @@ boolean requiresImmediateSave = false;
 
             changed = true;
 
-            QuestNotifications.onProgress(
-                player, quest, before, after
-            );
+            if (after == quest.required) {
+
+                final int completedProgress = after;
+
+                completionNotifications.add(() ->
+                    QuestNotifications.onProgress(
+                        player,
+                        quest,
+                        before,
+                        completedProgress
+                    )
+                );
+
+            } else {
+
+                QuestNotifications.onProgress(
+                    player, quest, before, after
+                );
+            }
 
             if (after == quest.required) {
 
@@ -715,7 +757,13 @@ boolean requiresImmediateSave = false;
         if (changed) {
 
             if (requiresImmediateSave) {
-                save();
+
+                if (saveInternal()) {
+                    completionNotifications.forEach(
+                        Runnable::run
+                    );
+                }
+
             } else {
                 markDirty();
             }
@@ -748,7 +796,9 @@ boolean requiresImmediateSave = false;
 
         boolean changed = false;
         boolean requiresImmediateSave = false;
-
+        java.util.List<Runnable> completionNotifications =
+            new java.util.ArrayList<>();
+        
         for (QuestDefinition quest
                 : QuestRotationStore.active()) {
 
@@ -890,9 +940,25 @@ boolean requiresImmediateSave = false;
 
             changed = true;
 
-            QuestNotifications.onProgress(
-                player, quest, before, after
-            );
+            if (after == quest.required) {
+
+                final int completedProgress = after;
+
+                completionNotifications.add(() ->
+                    QuestNotifications.onProgress(
+                        player,
+                        quest,
+                        before,
+                        completedProgress
+                    )
+                );
+
+            } else {
+
+                QuestNotifications.onProgress(
+                    player, quest, before, after
+                );
+            }
 
             if (after == quest.required) {
 
@@ -935,7 +1001,13 @@ boolean requiresImmediateSave = false;
         if (changed) {
 
             if (requiresImmediateSave) {
-                save();
+
+                if (saveInternal()) {
+                    completionNotifications.forEach(
+                        Runnable::run
+                    );
+                }
+
             } else {
                 markDirty();
             }
