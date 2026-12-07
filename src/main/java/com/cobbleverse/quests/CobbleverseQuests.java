@@ -42,7 +42,13 @@ QuestAdminNetworking.registerServerReceivers();
 
 
 com.cobbleverse.quests.network.QuestSpeciesNetworking
+    .registerServerReceivers();
+
+com.cobbleverse.quests.network.QuestTrainerNetworking
     .registerPayloads();
+
+com.cobbleverse.quests.network.QuestTrainerNetworking
+    .registerServerReceivers();
 
 com.cobbleverse.quests.network.QuestSpeciesNetworking
     .registerServerReceivers();
