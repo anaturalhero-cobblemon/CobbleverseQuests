@@ -303,6 +303,17 @@ public final class QuestSpeciesSelection {
         String query =
             normalizeText(search);
 
+        // Reuse the immutable catalog when
+        // no search or type filter is applied.
+
+        if (query.isEmpty()
+                && ALL_TYPES.equals(typeFilter)) {
+
+            filtered = catalog;
+
+            return;
+        }
+
         List<SpeciesEntry> matches =
             new ArrayList<>();
 
