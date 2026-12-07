@@ -1065,7 +1065,9 @@ ProgressStore.flushPending();
 
 
 
-            for (ServerPlayerEntity player : world.getPlayers()) {
+ServerTickEvents.END_WORLD_TICK.register(world -> {
+
+    for (ServerPlayerEntity player : world.getPlayers()) {
 
                 UUID playerId = player.getUuid();
 
