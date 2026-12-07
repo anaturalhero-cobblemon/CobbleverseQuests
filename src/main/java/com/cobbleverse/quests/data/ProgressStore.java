@@ -1607,44 +1607,6 @@ if (after == quest.required) {
         }
     }
 
-
-            PlayerProgress progress) {
-
-        LocalDate now =
-            LocalDate.now(RESET_ZONE);
-
-        String today = now.toString();
-
-        WeekFields wf = WeekFields.ISO;
-
-        String thisWeek =
-            now.get(wf.weekBasedYear())
-                + "-W"
-                + now.get(wf.weekOfWeekBasedYear());
-
-        if (!today.equals(progress.dailyStamp)) {
-
-            progress.daily.clear();
-
-            progress.dailyClaimed.clear();
-
-            progress.dailyItemTurnIns.clear();
-
-            progress.dailyStamp = today;
-        }
-
-        if (!thisWeek.equals(progress.weeklyStamp)) {
-
-            progress.weekly.clear();
-
-            progress.weeklyClaimed.clear();
-
-            progress.weeklyItemTurnIns.clear();
-
-            progress.weeklyStamp = thisWeek;
-        }
-    }
-
     // --------------------------------------------------
     // SAFE PROGRESS SAVING
     // --------------------------------------------------
