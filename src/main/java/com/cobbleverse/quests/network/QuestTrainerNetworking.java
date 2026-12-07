@@ -367,62 +367,91 @@ public final class QuestTrainerNetworking {
             );
         }
 
+        int total = catalog.size();
+
+        // Calculate the fixed JSON overhead once.
+        // Maximum metadata values provide a safe
+        // upper bound for the final packet size.
+
+        int batchOverhead =
+            calculateBatchOverhead(
+                requestId,
+                total
+            );
+
         List<List<TrainerEntry>> groups =
             new ArrayList<>();
 
         List<TrainerEntry> current =
-            new ArrayList<>();
+            new ArrayList<>(
+                MAX_BATCH_ENTRIES
+            );
 
-        int total = catalog.size();
+        int currentLength = batchOverhead;
 
         for (TrainerEntry entry : catalog) {
 
-            current.add(entry);
+            // Serialize each trainer only once
+            // for packet size estimation.
+
+            int entryLength =
+                GSON.toJson(entry).length();
+
+            if (batchOverhead + entryLength
+                    > MAX_BATCH_LENGTH) {
+
+                throw new IllegalArgumentException(
+                    "A trainer entry exceeds "
+                        + "the catalog packet limit."
+                );
+            }
+
+            // Non-empty JSON arrays require
+            // a comma before each additional entry.
+
+            int additionalLength =
+                entryLength
+                    + (current.isEmpty() ? 0 : 1);
 
             boolean exceedsLimit =
-                current.size() > MAX_BATCH_ENTRIES
-                    || !fitsBatch(
-                        requestId,
-                        total,
-                        current
-                    );
+                current.size() >= MAX_BATCH_ENTRIES
+                    || currentLength
+                        + additionalLength
+                        > MAX_BATCH_LENGTH;
 
-            if (!exceedsLimit) {
+            if (exceedsLimit) {
 
-                continue;
-            }
-
-            current.remove(current.size() - 1);
-
-            if (current.isEmpty()) {
-
-                throw new IllegalArgumentException(
-                    "A trainer entry exceeds "
-                        + "the catalog packet limit."
+                groups.add(
+                    List.copyOf(current)
                 );
+
+                if (groups.size() >= MAX_BATCHES) {
+
+                    throw new IllegalArgumentException(
+                        "Trainer catalog exceeds "
+                            + "the supported batch limit."
+                    );
+                }
+
+                current = new ArrayList<>(
+                    MAX_BATCH_ENTRIES
+                );
+
+                currentLength = batchOverhead;
+
+                additionalLength = entryLength;
             }
-
-            groups.add(List.copyOf(current));
-
-            current = new ArrayList<>();
 
             current.add(entry);
 
-            if (!fitsBatch(
-                    requestId,
-                    total,
-                    current)) {
-
-                throw new IllegalArgumentException(
-                    "A trainer entry exceeds "
-                        + "the catalog packet limit."
-                );
-            }
+            currentLength += additionalLength;
         }
 
         if (!current.isEmpty()) {
 
-            groups.add(List.copyOf(current));
+            groups.add(
+                List.copyOf(current)
+            );
         }
 
         if (groups.isEmpty()
@@ -433,10 +462,10 @@ public final class QuestTrainerNetworking {
             );
         }
 
-        List<String> packets =
-            new ArrayList<>();
-
         int batchCount = groups.size();
+
+        List<String> packets =
+            new ArrayList<>(batchCount);
 
         for (int i = 0;
                 i < batchCount;
@@ -454,6 +483,9 @@ public final class QuestTrainerNetworking {
                 );
 
             String json = GSON.toJson(batch);
+
+            // Retain final packet validation.
+            // Never send an oversized packet.
 
             if (json.length()
                     > MAX_BATCH_LENGTH) {
@@ -474,10 +506,9 @@ public final class QuestTrainerNetworking {
     // PACKET SIZE ESTIMATION
     // --------------------------------------------------
 
-    private static boolean fitsBatch(
+    private static int calculateBatchOverhead(
             String requestId,
-            int totalEntries,
-            List<TrainerEntry> entries) {
+            int totalEntries) {
 
         TrainerBatch estimate =
             new TrainerBatch(
@@ -487,10 +518,9 @@ public final class QuestTrainerNetworking {
                 MAX_BATCHES - 1,
                 MAX_BATCHES,
                 totalEntries,
-                entries
+                List.of()
             );
 
-        return GSON.toJson(estimate).length()
-            <= MAX_BATCH_LENGTH;
+        return GSON.toJson(estimate).length();
     }
 }
