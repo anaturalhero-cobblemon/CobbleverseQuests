@@ -136,7 +136,7 @@ dispatcher.register(
                     return 1;
                 })
                 .then(literal("reload").executes(context -> {
-                    QuestConfig.load();'
+                    QuestConfig.load();
                          com.cobbleverse.quests.notification
                         .QuestNotifications.loadConfig();
         com.cobbleverse.quests.config.JournalTitles.load();
