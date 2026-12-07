@@ -3,6 +3,7 @@ package com.cobbleverse.quests.data;
 
 import com.cobbleverse.quests.CobbleverseQuests;
 import com.cobbleverse.quests.config.QuestDefinition;
+import com.cobbleverse.quests.notification.QuestNotifications;
 import com.cobbleverse.quests.config.QuestMatcher;
 import com.cobbleverse.quests.config.ItemRequirement;
 
@@ -588,7 +589,11 @@ boolean requiresImmediateSave = false;
 
             changed = true;
 
-if (after == quest.required) {
+            QuestNotifications.onProgress(
+                player, quest, before, after
+            );
+
+            if (after == quest.required) {
 
     requiresImmediateSave = true;
 
@@ -686,6 +691,10 @@ if (after == quest.required) {
             );
 
             changed = true;
+
+            QuestNotifications.onProgress(
+                player, quest, before, after
+            );
 
             if (after == quest.required) {
 
@@ -880,6 +889,10 @@ if (after == quest.required) {
             );
 
             changed = true;
+
+            QuestNotifications.onProgress(
+                player, quest, before, after
+            );
 
             if (after == quest.required) {
 
