@@ -58,6 +58,17 @@ public final class QuestSpeciesSelection {
     private List<SpeciesEntry> filtered =
         List.of();
 
+    private record SearchEntry(
+        SpeciesEntry entry,
+        String normalizedId,
+        String normalizedName,
+        String primaryType,
+        String secondaryType
+    ) {}
+
+    private List<SearchEntry> searchIndex =
+        List.of();
+
     private String search = "";
 
     private String typeFilter = ALL_TYPES;
@@ -197,13 +208,28 @@ public final class QuestSpeciesSelection {
 
         catalogById.clear();
 
+        catalogById.clear();
+
+        List<SearchEntry> index =
+            new ArrayList<>(catalog.size());
+
         for (SpeciesEntry entry : catalog) {
 
             catalogById.put(
                 entry.id(),
                 entry
             );
+
+            index.add(new SearchEntry(
+                entry,
+                normalizeText(entry.id()),
+                normalizeText(entry.name()),
+                normalizeText(entry.primaryType()),
+                normalizeText(entry.secondaryType())
+            ));
         }
+
+        searchIndex = List.copyOf(index);
 
         rebuildFiltered();
 
@@ -317,21 +343,27 @@ public final class QuestSpeciesSelection {
         List<SpeciesEntry> matches =
             new ArrayList<>();
 
-        for (SpeciesEntry entry : catalog) {
+        for (SearchEntry indexed : searchIndex) {
 
-            if (!matchesType(entry)) {
-
-                continue;
-            }
-
-            if (!matchesSearch(
-                    entry,
-                    query)) {
+            if (!ALL_TYPES.equals(typeFilter)
+                    && !typeFilter.equals(
+                        indexed.primaryType())
+                    && !typeFilter.equals(
+                        indexed.secondaryType())) {
 
                 continue;
             }
 
-            matches.add(entry);
+            if (!query.isEmpty()
+                    && !indexed.normalizedName()
+                        .contains(query)
+                    && !indexed.normalizedId()
+                        .contains(query)) {
+
+                continue;
+            }
+
+            matches.add(indexed.entry());
         }
 
         // Preserve the server's alphabetical
