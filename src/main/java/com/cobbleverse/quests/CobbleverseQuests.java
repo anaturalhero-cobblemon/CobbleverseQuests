@@ -13,6 +13,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
@@ -42,15 +43,15 @@ QuestAdminNetworking.registerServerReceivers();
 
 
 com.cobbleverse.quests.network.QuestSpeciesNetworking
+    .registerPayloads();
+
+com.cobbleverse.quests.network.QuestSpeciesNetworking
     .registerServerReceivers();
 
 com.cobbleverse.quests.network.QuestTrainerNetworking
     .registerPayloads();
 
 com.cobbleverse.quests.network.QuestTrainerNetworking
-    .registerServerReceivers();
-
-com.cobbleverse.quests.network.QuestSpeciesNetworking
     .registerServerReceivers();
 
     
@@ -1020,21 +1021,86 @@ ProgressStore.recordBattleResult(
                 ProgressStore.increment(serverPlayer, "block_break", "*", 1);
             }
         });
+ServerPlayConnectionEvents.DISCONNECT.register(
+    (handler, server) -> {
 
+        WALK_REMAINDERS.remove(
+            handler.player.getUuid()
+        );
+    }
+);
         ServerTickEvents.END_WORLD_TICK.register(world -> {
+
             for (ServerPlayerEntity player : world.getPlayers()) {
+
+                UUID playerId = player.getUuid();
+
                 Vec3d now = player.getPos();
-                Vec3d previous = ProgressStore.getLastPosition(player.getUuid());
-                if (previous != null && player.isOnGround()) {
-                    double distance = Math.sqrt(now.squaredDistanceTo(previous));
-                    double accumulated = WALK_REMAINDERS.getOrDefault(player.getUuid(), 0.0) + distance;
-                    int wholeBlocks = (int) Math.floor(accumulated);
-                    WALK_REMAINDERS.put(player.getUuid(), accumulated - wholeBlocks);
-                    if (wholeBlocks > 0 && wholeBlocks < 8) {
-                        ProgressStore.increment(player, "walk_blocks", "*", wholeBlocks);
-                    }
+
+                Vec3d previous =
+                    ProgressStore.getLastPosition(playerId);
+
+                // Initialize position tracking.
+
+                if (previous == null) {
+
+                    ProgressStore.setLastPosition(
+                        playerId,
+                        now
+                    );
+
+                    continue;
                 }
-                ProgressStore.setLastPosition(player.getUuid(), now);
+
+                // Stationary players require no
+                // distance or remainder calculations.
+
+                if (now.equals(previous)) {
+
+                    continue;
+                }
+
+                // Always track movement, including
+                // movement while airborne.
+
+                ProgressStore.setLastPosition(
+                    playerId,
+                    now
+                );
+
+                if (!player.isOnGround()) {
+
+                    continue;
+                }
+
+                double distance = Math.sqrt(
+                    now.squaredDistanceTo(previous)
+                );
+
+                double accumulated =
+                    WALK_REMAINDERS.getOrDefault(
+                        playerId,
+                        0.0
+                    ) + distance;
+
+                int wholeBlocks =
+                    (int) Math.floor(accumulated);
+
+                WALK_REMAINDERS.put(
+                    playerId,
+                    accumulated - wholeBlocks
+                );
+
+                if (wholeBlocks > 0
+                        && wholeBlocks < 8) {
+
+                    ProgressStore.increment(
+                        player,
+                        "walk_blocks",
+                        "*",
+                        wholeBlocks
+                    );
+                }
             }
         });
     }
