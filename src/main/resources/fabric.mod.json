@@ -3,7 +3,7 @@
   "id": "cobbleversequests",
   "version": "${version}",
   "name": "Cobbleverse Quests",
-  "description": "A quest system with a FireRed-inspired Quest Journal for Cobblemon 1.8.0 on Fabric 1.21.1.",
+  "description": "A FireRed-inspired quest system for Cobblemon featuring daily, weekly and event quests, an in-game quest editor, Pokemon and trainer selectors, item retrieval, milestone notifications and configurable rewards.",
   "authors": [
     "Cobbleverse Quests Project"
   ],
