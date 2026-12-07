@@ -391,62 +391,91 @@ public final class QuestSpeciesNetworking {
             String requestId,
             List<SpeciesEntry> catalog) {
 
+        int total = catalog.size();
+
+        // Calculate fixed JSON overhead once.
+        // Maximum metadata values provide a safe
+        // upper bound for the final packet size.
+
+        int batchOverhead =
+            calculateBatchOverhead(
+                requestId,
+                total
+            );
+
         List<List<SpeciesEntry>> groups =
             new ArrayList<>();
 
         List<SpeciesEntry> current =
-            new ArrayList<>();
+            new ArrayList<>(
+                MAX_BATCH_ENTRIES
+            );
 
-        int total = catalog.size();
+        int currentLength = batchOverhead;
 
         for (SpeciesEntry entry : catalog) {
 
-            current.add(entry);
+            // Serialize each species only once
+            // for packet size estimation.
+
+            int entryLength =
+                GSON.toJson(entry).length();
+
+            if (batchOverhead + entryLength
+                    > MAX_BATCH_LENGTH) {
+
+                throw new IllegalArgumentException(
+                    "A species entry exceeds "
+                        + "the catalog packet limit."
+                );
+            }
+
+            // Non-empty JSON arrays require
+            // a comma before each additional entry.
+
+            int additionalLength =
+                entryLength
+                    + (current.isEmpty() ? 0 : 1);
 
             boolean exceedsLimit =
-                current.size() > MAX_BATCH_ENTRIES
-                    || !fitsBatch(
-                        requestId,
-                        total,
-                        current
-                    );
+                current.size() >= MAX_BATCH_ENTRIES
+                    || currentLength
+                        + additionalLength
+                        > MAX_BATCH_LENGTH;
 
-            if (!exceedsLimit) {
+            if (exceedsLimit) {
 
-                continue;
-            }
-
-            current.remove(current.size() - 1);
-
-            if (current.isEmpty()) {
-
-                throw new IllegalArgumentException(
-                    "A species entry exceeds "
-                        + "the catalog packet limit."
+                groups.add(
+                    List.copyOf(current)
                 );
+
+                if (groups.size() >= MAX_BATCHES) {
+
+                    throw new IllegalArgumentException(
+                        "Species catalog exceeds "
+                            + "the supported batch limit."
+                    );
+                }
+
+                current = new ArrayList<>(
+                    MAX_BATCH_ENTRIES
+                );
+
+                currentLength = batchOverhead;
+
+                additionalLength = entryLength;
             }
-
-            groups.add(List.copyOf(current));
-
-            current = new ArrayList<>();
 
             current.add(entry);
 
-            if (!fitsBatch(
-                    requestId,
-                    total,
-                    current)) {
-
-                throw new IllegalArgumentException(
-                    "A species entry exceeds "
-                        + "the catalog packet limit."
-                );
-            }
+            currentLength += additionalLength;
         }
 
         if (!current.isEmpty()) {
 
-            groups.add(List.copyOf(current));
+            groups.add(
+                List.copyOf(current)
+            );
         }
 
         if (groups.isEmpty()
@@ -457,10 +486,10 @@ public final class QuestSpeciesNetworking {
             );
         }
 
-        List<String> packets =
-            new ArrayList<>();
-
         int batchCount = groups.size();
+
+        List<String> packets =
+            new ArrayList<>(batchCount);
 
         for (int i = 0;
                 i < batchCount;
@@ -478,6 +507,9 @@ public final class QuestSpeciesNetworking {
                 );
 
             String json = GSON.toJson(batch);
+
+            // Retain final packet validation.
+            // Never send an oversized packet.
 
             if (json.length()
                     > MAX_BATCH_LENGTH) {
@@ -498,14 +530,9 @@ public final class QuestSpeciesNetworking {
     // PACKET SIZE ESTIMATION
     // --------------------------------------------------
 
-    private static boolean fitsBatch(
+    private static int calculateBatchOverhead(
             String requestId,
-            int totalEntries,
-            List<SpeciesEntry> entries) {
-
-        // Use maximum batch metadata values so
-        // the final serialized packet cannot grow
-        // beyond the estimated character limit.
+            int totalEntries) {
 
         SpeciesBatch estimate =
             new SpeciesBatch(
@@ -515,10 +542,9 @@ public final class QuestSpeciesNetworking {
                 MAX_BATCHES - 1,
                 MAX_BATCHES,
                 totalEntries,
-                entries
+                List.of()
             );
 
-        return GSON.toJson(estimate).length()
-            <= MAX_BATCH_LENGTH;
+        return GSON.toJson(estimate).length();
     }
 }
