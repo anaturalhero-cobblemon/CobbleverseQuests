@@ -522,7 +522,8 @@ public static void clearLastPosition(
 
         resetIfNeeded(progress);
 
-        boolean changed = false;
+boolean changed = false;
+boolean requiresImmediateSave = false;
 
         for (
             QuestDefinition quest
@@ -587,9 +588,11 @@ public static void clearLastPosition(
 
             changed = true;
 
-            if (after == quest.required) {
+if (after == quest.required) {
 
-                player.sendMessage(
+    requiresImmediateSave = true;
+
+    player.sendMessage(
                     Text.literal(
                         "§aQuest complete: §f"
                             + quest.title
@@ -864,11 +867,13 @@ case "battle_trainer" -> {
                     false
                 );
 
-            } else if (consecutive
-                    && after == 0
-                    && before > 0) {
+} else if (consecutive
+        && after == 0
+        && before > 0) {
 
-                player.sendMessage(
+    requiresImmediateSave = true;
+
+    player.sendMessage(
                     Text.literal(
                         "§cQuest win streak reset: §f"
                             + quest.title
@@ -883,12 +888,26 @@ case "battle_trainer" -> {
             }
         }
 
-        // Save once per player battle result,
-        // even if multiple quests were updated.
+// Save critical battle progress immediately.
+// Batch ordinary battle progress.
 
-        if (changed) {
-            save();
-        }
+if (changed) {
+
+    if (requiresImmediateSave) {
+
+        save();
+
+    } else {
+
+        markDirty();
+    }
+}
+
+    } else {
+
+        markDirty();
+    }
+}
     }
 
 
