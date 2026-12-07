@@ -102,9 +102,9 @@ dropdown=new QuestDropdown(16,90,316,22,List.of(
 
             trainerIdField=new TextFieldWidget(
                 textRenderer,
-                sx(30),sy(209),
-                size(400),size(18),
-                Text.literal("Trainer ID")
+sx(30),sy(209),
+size(308),size(18),
+Text.literal("Trainer ID")
             );
 
             trainerIdField.setMaxLength(
@@ -675,10 +675,19 @@ if(catching()){
         26,196,INK
     );
 
-    panel(
-        c,26,206,408,22,
-        editable()?0xFF000000:DISABLED
-    );
+panel(
+    c,26,206,316,22,
+    editable()?0xFF000000:DISABLED
+);
+
+button(
+    c,"BROWSE",
+    350,206,84,22,
+    editable()&&QuestTrainerClient.canRequest()
+        ||editable()&&QuestTrainerClient.isReady()
+        ||editable()&&QuestTrainerClient.isLoading(),
+    mx,my
+);
 
     text(
         c,"DISPLAY NAME (OPTIONAL)",
@@ -694,7 +703,7 @@ if(catching()){
 
         text(
             c,
-            fit(draft.getTrainerTarget(),392),
+            fit(draft.getTrainerTarget(),300),
             30,213,INK
         );
     }
@@ -874,7 +883,41 @@ private void match(DrawContext c,String title,int x,String mode,double mx,double
         }
         button(c,modal==Modal.PREVIEW?"CLOSE":"CANCEL",64,244,142,24,true,mx,my);
     }
-    private void openSelector(ConditionKind kind,int index){
+    private void openTrainerSelector(){
+
+    if(!editable()
+            ||!specificTrainer()
+            ||client==null
+            ||client.player==null
+            ||finished
+            ||saving
+            ||modal!=Modal.NONE){
+
+        return;
+    }
+
+    clearInputFocus();
+
+    client.setScreen(
+        new QuestTrainerSelector(
+            this,
+            draft.getTrainerTarget(),
+            draft.getTrainerSource(),
+            entry->{
+
+                Result result =
+                    draft.selectRegisteredTrainer(
+                        entry.id(),
+                        entry.source()
+                    );
+
+                report(result);
+            }
+        )
+    );
+}
+
+private void openSelector(ConditionKind kind,int index){
         if(!editable()||!catching()||client==null)return;
         int limit=index<0?draft.getNewGroupCapacity():draft.getGroupCapacity(index);
         if(limit<1){error=true;message="No remaining condition capacity.";show(Modal.NONE);return;}
@@ -917,6 +960,18 @@ if(draft!=null&&hit(mx,my,124,346,118,22)){show(Modal.PREVIEW);return true;}
 }
 if(editable()&&draft.isTrainerBattle()){
     if(specificTrainer()){
+
+        if(hit(mx,my,350,206,84,22)){
+
+            if(QuestTrainerClient.canRequest()
+                    ||QuestTrainerClient.isReady()
+                    ||QuestTrainerClient.isLoading()){
+
+                openTrainerSelector();
+            }
+
+            return true;
+        }
 
         if(hit(mx,my,26,176,132,18)){
 
@@ -990,7 +1045,7 @@ if(
 boolean trainerIdHit =
     trainerIdField!=null
     &&trainerIdField.visible
-    &&hit(mx,my,26,206,408,22);
+    &&hit(mx,my,26,206,316,22);
 
 boolean trainerNameHit =
     trainerNameField!=null
