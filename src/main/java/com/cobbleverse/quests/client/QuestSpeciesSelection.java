@@ -372,45 +372,6 @@ public final class QuestSpeciesSelection {
         filtered = List.copyOf(matches);
     }
 
-    private boolean matchesType(
-            SpeciesEntry entry) {
-
-        if (ALL_TYPES.equals(typeFilter)) {
-
-            return true;
-        }
-
-        return typeFilter.equals(
-                normalizeText(
-                    entry.primaryType()
-                )
-            )
-            || typeFilter.equals(
-                normalizeText(
-                    entry.secondaryType()
-                )
-            );
-    }
-
-    private boolean matchesSearch(
-            SpeciesEntry entry,
-            String query) {
-
-        if (query.isEmpty()) {
-
-            return true;
-        }
-
-        String name =
-            normalizeText(entry.name());
-
-        String id =
-            normalizeText(entry.id());
-
-        return name.contains(query)
-            || id.contains(query);
-    }
-
     // --------------------------------------------------
     // CATALOG ACCESS
     // --------------------------------------------------
