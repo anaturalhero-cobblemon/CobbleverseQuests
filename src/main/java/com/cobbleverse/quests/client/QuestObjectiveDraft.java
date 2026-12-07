@@ -887,6 +887,73 @@ if (!permission.valid()) {
     return success();
 }
 
+public Result selectRegisteredTrainer(
+        String id,
+        String source) {
+
+    Result permission = editingPermission();
+
+    if (!permission.valid()) {
+        return permission;
+    }
+
+    if (!isTrainerBattle()) {
+
+        return failure(
+            "Select a trainer battle objective."
+        );
+    }
+
+    if (id == null
+            || id.isBlank()
+            || "*".equals(id)
+            || !QuestObjectiveValidator
+                .isValidTrainerId(id)) {
+
+        return failure(
+            "Invalid registered trainer ID."
+        );
+    }
+
+    String normalizedSource =
+        source == null
+            ? ""
+            : source.trim().toUpperCase(
+                java.util.Locale.ROOT
+            );
+
+    if (!"RCT".equals(normalizedSource)
+            && !"TBCS".equals(normalizedSource)) {
+
+        return failure(
+            "Invalid registered trainer source."
+        );
+    }
+
+    if (!QuestObjectiveValidator
+            .isValidTrainerSource(normalizedSource)) {
+
+        return failure(
+            "Invalid trainer source."
+        );
+    }
+
+    boolean trainerChanged =
+        !id.equals(trainerTarget)
+            || !normalizedSource.equals(trainerSource);
+
+    trainerTarget = id;
+
+    trainerSource = normalizedSource;
+
+    if (trainerChanged) {
+
+        trainerDisplayName = "";
+    }
+
+    return success();
+}
+
 public String getSaveTrainerSource() {
 
     return isTrainerBattle()
