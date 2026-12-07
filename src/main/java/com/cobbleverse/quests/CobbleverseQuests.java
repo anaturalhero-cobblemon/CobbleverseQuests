@@ -77,6 +77,8 @@ progressSaveTicks = 0;
     });
 
     ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+                com.cobbleverse.quests.notification
+            .QuestNotifications.clearAll();
         ProgressStore.save();
     });
 
@@ -882,7 +884,8 @@ ServerPlayConnectionEvents.DISCONNECT.register(
             handler.player.getUuid();
 
         WALK_REMAINDERS.remove(playerId);
-
+        com.cobbleverse.quests.notification
+            .QuestNotifications.clearPlayer(playerId);
 ProgressStore.clearLastPosition(
     playerId
 );
@@ -897,6 +900,9 @@ ProgressStore.flushPending();
         // of the number of loaded dimensions.
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
+
+            com.cobbleverse.quests.notification
+                .QuestNotifications.tick(server);
 
             progressSaveTicks++;
 
