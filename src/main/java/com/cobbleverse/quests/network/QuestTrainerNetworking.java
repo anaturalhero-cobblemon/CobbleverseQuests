@@ -494,5 +494,3 @@ public final class QuestTrainerNetworking {
             <= MAX_BATCH_LENGTH;
     }
 }
-    ) {}
-}
