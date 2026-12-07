@@ -914,30 +914,6 @@ if (after == quest.required) {
         }
     }
 
-
-// Save critical battle progress immediately.
-// Batch ordinary battle progress.
-
-if (changed) {
-
-    if (requiresImmediateSave) {
-
-        save();
-
-    } else {
-
-        markDirty();
-    }
-}
-
-    } else {
-
-        markDirty();
-    }
-}
-    }
-
-
     // --------------------------------------------------
     // PROGRESS DISPLAY
     // --------------------------------------------------
