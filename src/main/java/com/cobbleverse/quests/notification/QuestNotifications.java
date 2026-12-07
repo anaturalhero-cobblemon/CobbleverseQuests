@@ -19,6 +19,97 @@ public final class QuestNotifications {
 
     private static final int DISPLAY_TICKS = 80;
     private static final int MAX_PENDING = 16;
+    private static boolean eventAnnouncements = true;
+    private static boolean milestoneBossBars = true;
+
+    private static final java.nio.file.Path CONFIG_FILE =
+        net.fabricmc.loader.api.FabricLoader.getInstance()
+            .getConfigDir()
+            .resolve("cobbleverse-quests")
+            .resolve("notifications.json");
+
+    private static final com.google.gson.Gson CONFIG_GSON =
+        new com.google.gson.GsonBuilder()
+            .setPrettyPrinting()
+            .create();
+
+    private static final class Settings {
+
+        boolean eventAnnouncements = true;
+        boolean milestoneBossBars = true;
+    }
+
+    public static void loadConfig() {
+
+        try {
+
+            java.nio.file.Files.createDirectories(
+                CONFIG_FILE.getParent()
+            );
+
+            Settings settings;
+
+            if (java.nio.file.Files.notExists(CONFIG_FILE)) {
+
+                settings = new Settings();
+
+                try (var writer =
+                        java.nio.file.Files.newBufferedWriter(
+                            CONFIG_FILE,
+                            java.nio.file.StandardOpenOption.CREATE_NEW,
+                            java.nio.file.StandardOpenOption.WRITE
+                        )) {
+
+                    CONFIG_GSON.toJson(settings, writer);
+                }
+
+            } else {
+
+                try (var reader =
+                        java.nio.file.Files.newBufferedReader(
+                            CONFIG_FILE
+                        )) {
+
+                    settings = CONFIG_GSON.fromJson(
+                        reader,
+                        Settings.class
+                    );
+                }
+            }
+
+            if (settings == null) {
+
+                throw new java.io.IOException(
+                    "Notification configuration is empty."
+                );
+            }
+
+            eventAnnouncements =
+                settings.eventAnnouncements;
+
+            milestoneBossBars =
+                settings.milestoneBossBars;
+
+            if (!milestoneBossBars) {
+                clearAll();
+            }
+
+            com.cobbleverse.quests.CobbleverseQuests.LOGGER.info(
+                "Quest notifications loaded: "
+                    + "event announcements={}, boss bars={}",
+                eventAnnouncements,
+                milestoneBossBars
+            );
+
+        } catch (Exception exception) {
+
+            com.cobbleverse.quests.CobbleverseQuests.LOGGER.error(
+                "Could not load notification configuration. "
+                    + "Keeping previous notification settings.",
+                exception
+            );
+        }
+    }
 
     private static final int[] MILESTONES = {
         25, 50, 75, 100
@@ -77,7 +168,10 @@ public final class QuestNotifications {
             ServerPlayerEntity player,
             QuestDefinition quest) {
 
-        if (player == null || quest == null) {
+        if (!eventAnnouncements
+                || player == null
+                || quest == null) {
+
             return;
         }
 
@@ -221,6 +315,10 @@ public final class QuestNotifications {
 
         if (complete) {
             announceEventCompletion(player, quest);
+        }
+
+        if (!milestoneBossBars) {
+            return;
         }
 
         Notice notice = new Notice(
