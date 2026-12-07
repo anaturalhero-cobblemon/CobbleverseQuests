@@ -118,6 +118,381 @@ public final class QuestTrainerNetworking {
         int batchIndex,
         int batchCount,
         int totalEntries,
-        List<TrainerEntry> entries
+                List<TrainerEntry> entries
+    ) {}
+
+    // --------------------------------------------------
+    // PAYLOAD REGISTRATION
+    // --------------------------------------------------
+
+    public static void registerPayloads() {
+
+        PayloadTypeRegistry.playC2S().register(
+            TrainerRequestPayload.ID,
+            TrainerRequestPayload.CODEC
+        );
+
+        PayloadTypeRegistry.playS2C().register(
+            TrainerDataPayload.ID,
+            TrainerDataPayload.CODEC
+        );
+    }
+
+    // --------------------------------------------------
+    // REQUEST VALIDATION
+    // --------------------------------------------------
+
+    public static boolean validRequestId(
+            String requestId) {
+
+        if (requestId == null
+                || requestId.length() != 36) {
+
+            return false;
+        }
+
+        try {
+
+            return UUID.fromString(requestId)
+                .toString()
+                .equals(requestId);
+
+        } catch (IllegalArgumentException exception) {
+
+            return false;
+        }
+    }
+
+    // --------------------------------------------------
+    // RATE LIMITING
+    // --------------------------------------------------
+
+    private static boolean allowRequest(
+            UUID playerId) {
+
+        long now = System.nanoTime();
+
+        boolean[] allowed = {false};
+
+        LAST_REQUEST.compute(
+            playerId,
+            (id, previous) -> {
+
+                if (previous == null
+                        || now - previous
+                            >= REQUEST_INTERVAL_NS) {
+
+                    allowed[0] = true;
+
+                    return now;
+                }
+
+                return previous;
+            }
+        );
+
+        return allowed[0];
+    }
+
+    // --------------------------------------------------
+    // SERVER RECEIVERS
+    // --------------------------------------------------
+
+    public static void registerServerReceivers() {
+
+        ServerPlayNetworking.registerGlobalReceiver(
+            TrainerRequestPayload.ID,
+            (payload, context) -> {
+
+                ServerPlayerEntity player =
+                    context.player();
+
+                String requestId =
+                    payload.requestId();
+
+                if (!validRequestId(requestId)) {
+
+                    return;
+                }
+
+                if (!allowRequest(player.getUuid())) {
+
+                    return;
+                }
+
+                context.server().execute(() -> {
+
+                    if (!QuestAdminNetworking
+                            .canAdmin(player)) {
+
+                        return;
+                    }
+
+                    if (!ServerPlayNetworking.canSend(
+                            player,
+                            TrainerDataPayload.ID)) {
+
+                        return;
+                    }
+
+                    sendCatalog(
+                        player,
+                        requestId
+                    );
+                });
+            }
+        );
+
+        ServerPlayConnectionEvents.DISCONNECT.register(
+            (handler, server) -> {
+
+                LAST_REQUEST.remove(
+                    handler.player.getUuid()
+                );
+            }
+        );
+    }
+
+    // --------------------------------------------------
+    // CATALOG ERRORS
+    // --------------------------------------------------
+
+    private static void sendError(
+            ServerPlayerEntity player,
+            String requestId,
+            String message) {
+
+        TrainerBatch batch =
+            new TrainerBatch(
+                requestId,
+                false,
+                message,
+                0,
+                1,
+                0,
+                List.of()
+            );
+
+        ServerPlayNetworking.send(
+            player,
+            new TrainerDataPayload(
+                GSON.toJson(batch)
+            )
+        );
+    }
+
+    // --------------------------------------------------
+    // CATALOG GENERATION
+    // --------------------------------------------------
+
+    private static void sendCatalog(
+            ServerPlayerEntity player,
+            String requestId) {
+
+        List<String> packets;
+
+        try {
+
+            List<TrainerEntry> catalog =
+                QuestTrainerRegistry
+                    .refreshTrainerCatalog();
+
+            if (catalog.size()
+                    > MAX_CATALOG_ENTRIES) {
+
+                sendError(
+                    player,
+                    requestId,
+                    "Trainer catalog exceeds "
+                        + "the supported entry limit."
+                );
+
+                return;
+            }
+
+            packets = buildPackets(
+                requestId,
+                catalog
+            );
+
+        } catch (RuntimeException exception) {
+
+            CobbleverseQuests.LOGGER.error(
+                "Could not build trainer catalog.",
+                exception
+            );
+
+            sendError(
+                player,
+                requestId,
+                "Could not build the trainer catalog. "
+                    + "Check the server log."
+            );
+
+            return;
+        }
+
+        for (String json : packets) {
+
+            ServerPlayNetworking.send(
+                player,
+                new TrainerDataPayload(json)
+            );
+        }
+    }
+
+    // --------------------------------------------------
+    // BOUNDED CATALOG PACKETS
+    // --------------------------------------------------
+
+    private static List<String> buildPackets(
+            String requestId,
+            List<TrainerEntry> catalog) {
+
+        if (catalog.isEmpty()) {
+
+            TrainerBatch emptyBatch =
+                new TrainerBatch(
+                    requestId,
+                    true,
+                    "No registered trainers found.",
+                    0,
+                    1,
+                    0,
+                    List.of()
+                );
+
+            return List.of(
+                GSON.toJson(emptyBatch)
+            );
+        }
+
+        List<List<TrainerEntry>> groups =
+            new ArrayList<>();
+
+        List<TrainerEntry> current =
+            new ArrayList<>();
+
+        int total = catalog.size();
+
+        for (TrainerEntry entry : catalog) {
+
+            current.add(entry);
+
+            boolean exceedsLimit =
+                current.size() > MAX_BATCH_ENTRIES
+                    || !fitsBatch(
+                        requestId,
+                        total,
+                        current
+                    );
+
+            if (!exceedsLimit) {
+
+                continue;
+            }
+
+            current.remove(current.size() - 1);
+
+            if (current.isEmpty()) {
+
+                throw new IllegalArgumentException(
+                    "A trainer entry exceeds "
+                        + "the catalog packet limit."
+                );
+            }
+
+            groups.add(List.copyOf(current));
+
+            current = new ArrayList<>();
+
+            current.add(entry);
+
+            if (!fitsBatch(
+                    requestId,
+                    total,
+                    current)) {
+
+                throw new IllegalArgumentException(
+                    "A trainer entry exceeds "
+                        + "the catalog packet limit."
+                );
+            }
+        }
+
+        if (!current.isEmpty()) {
+
+            groups.add(List.copyOf(current));
+        }
+
+        if (groups.isEmpty()
+                || groups.size() > MAX_BATCHES) {
+
+            throw new IllegalArgumentException(
+                "Invalid trainer catalog batch count."
+            );
+        }
+
+        List<String> packets =
+            new ArrayList<>();
+
+        int batchCount = groups.size();
+
+        for (int i = 0;
+                i < batchCount;
+                i++) {
+
+            TrainerBatch batch =
+                new TrainerBatch(
+                    requestId,
+                    true,
+                    "",
+                    i,
+                    batchCount,
+                    total,
+                    groups.get(i)
+                );
+
+            String json = GSON.toJson(batch);
+
+            if (json.length()
+                    > MAX_BATCH_LENGTH) {
+
+                throw new IllegalArgumentException(
+                    "Trainer catalog packet "
+                        + "exceeds the length limit."
+                );
+            }
+
+            packets.add(json);
+        }
+
+        return List.copyOf(packets);
+    }
+
+    // --------------------------------------------------
+    // PACKET SIZE ESTIMATION
+    // --------------------------------------------------
+
+    private static boolean fitsBatch(
+            String requestId,
+            int totalEntries,
+            List<TrainerEntry> entries) {
+
+        TrainerBatch estimate =
+            new TrainerBatch(
+                requestId,
+                true,
+                "",
+                MAX_BATCHES - 1,
+                MAX_BATCHES,
+                totalEntries,
+                entries
+            );
+
+        return GSON.toJson(estimate).length()
+            <= MAX_BATCH_LENGTH;
+    }
+}
     ) {}
 }
