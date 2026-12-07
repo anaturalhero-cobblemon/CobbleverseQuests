@@ -523,8 +523,11 @@ public static void clearLastPosition(
 
         resetIfNeeded(progress);
 
-boolean changed = false;
-boolean requiresImmediateSave = false;
+        boolean changed = false;
+        boolean requiresImmediateSave = false;
+
+        java.util.List<Runnable> completionNotifications =
+            new java.util.ArrayList<>();
 
         for (
             QuestDefinition quest
@@ -662,8 +665,7 @@ boolean requiresImmediateSave = false;
 
         boolean changed = false;
         boolean requiresImmediateSave = false;
-                java.util.List<Runnable> completionNotifications =
-            new java.util.ArrayList<>();
+
         java.util.List<Runnable> completionNotifications =
             new java.util.ArrayList<>();
         
