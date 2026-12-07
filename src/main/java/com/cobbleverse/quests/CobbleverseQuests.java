@@ -30,6 +30,13 @@ public final class CobbleverseQuests implements ModInitializer {
     public static final String MOD_ID = "cobbleversequests";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     private static MinecraftServer SERVER;
+
+// Save pending ordinary quest progress
+// every 10 seconds at normal server TPS.
+
+private static final int PROGRESS_SAVE_INTERVAL = 200;
+
+private static int progressSaveTicks = 0;
     private static final Map<UUID, Double> WALK_REMAINDERS = new ConcurrentHashMap<>();
 
 @Override
@@ -60,7 +67,8 @@ com.cobbleverse.quests.network.QuestTrainerNetworking
         com.cobbleverse.quests.config.JournalTitles.load();
         QuestRotationStore.load();
         ProgressStore.load();
-        WALK_REMAINDERS.clear();
+WALK_REMAINDERS.clear();
+progressSaveTicks = 0;
     });
 
     ServerLifecycleEvents.SERVER_STARTED.register(server -> {
@@ -1029,12 +1037,33 @@ ServerPlayConnectionEvents.DISCONNECT.register(
 
         WALK_REMAINDERS.remove(playerId);
 
-        ProgressStore.clearLastPosition(
-            playerId
-        );
+ProgressStore.clearLastPosition(
+    playerId
+);
+
+// Preserve pending progress when
+// a player leaves the server.
+
+ProgressStore.flushPending();
     }
 );
-        ServerTickEvents.END_WORLD_TICK.register(world -> {
+                // Run once per server tick, regardless
+        // of the number of loaded dimensions.
+
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+
+            progressSaveTicks++;
+
+            if (progressSaveTicks
+                    >= PROGRESS_SAVE_INTERVAL) {
+
+                progressSaveTicks = 0;
+
+                ProgressStore.flushPending();
+            }
+        });
+
+
 
             for (ServerPlayerEntity player : world.getPlayers()) {
 
