@@ -20,6 +20,14 @@ public final class QuestTrainerSelection {
 
     private List<TrainerEntry> filtered = List.of();
 
+    private record SearchEntry(
+        TrainerEntry entry,
+        String normalizedId,
+        String normalizedName
+    ) {}
+
+    private List<SearchEntry> searchIndex = List.of();
+
     private boolean catalogReady;
 
     private String search = "";
@@ -82,6 +90,20 @@ public final class QuestTrainerSelection {
         catalogReady = ready;
 
         catalog = current;
+
+        List<SearchEntry> index =
+            new ArrayList<>(catalog.size());
+
+        for (TrainerEntry entry : catalog) {
+
+            index.add(new SearchEntry(
+                entry,
+                normalize(entry.id()),
+                normalize(entry.name())
+            ));
+        }
+
+        searchIndex = List.copyOf(index);
 
         if (ready && selected != null) {
 
@@ -228,7 +250,9 @@ public final class QuestTrainerSelection {
         List<TrainerEntry> matches =
             new ArrayList<>();
 
-        for (TrainerEntry entry : catalog) {
+        for (SearchEntry indexed : searchIndex) {
+
+            TrainerEntry entry = indexed.entry();
 
             if (!ALL_SOURCES.equals(sourceFilter)
                     && !sourceFilter.equalsIgnoreCase(
@@ -239,9 +263,9 @@ public final class QuestTrainerSelection {
             }
 
             if (!query.isEmpty()
-                    && !normalize(entry.id())
+                    && !indexed.normalizedId()
                         .contains(query)
-                    && !normalize(entry.name())
+                    && !indexed.normalizedName()
                         .contains(query)) {
 
                 continue;
