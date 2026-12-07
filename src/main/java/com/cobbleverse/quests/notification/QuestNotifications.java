@@ -2,19 +2,76 @@ package com.cobbleverse.quests.notification;
 
 import com.cobbleverse.quests.config.QuestDefinition;
 
+import net.minecraft.entity.boss.BossBar;
+import net.minecraft.entity.boss.ServerBossBar;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
 
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.UUID;
+
 public final class QuestNotifications {
 
+    private static final int DISPLAY_TICKS = 80;
+    private static final int MAX_PENDING = 16;
+
+    private static final int[] MILESTONES = {
+        25, 50, 75, 100
+    };
+
+    private static final Map<UUID, PlayerState> STATES =
+        new HashMap<>();
+
     private QuestNotifications() {
+    }
+
+    private record Notice(
+        String questId,
+        String title,
+        int progress,
+        int required,
+        int milestone,
+        BossBar.Color color,
+        boolean complete
+    ) {
+    }
+
+    private static final class PlayerState {
+
+        private final ArrayDeque<Notice> pending =
+            new ArrayDeque<>();
+
+        private ServerBossBar bar;
+        private Notice current;
+        private int remainingTicks;
     }
 
     // --------------------------------------------------
     // EVENT QUEST ANNOUNCEMENTS
     // --------------------------------------------------
+
+    private static String questTitle(
+            QuestDefinition quest) {
+
+        if (quest.title != null
+                && !quest.title.isBlank()) {
+
+            return quest.title;
+        }
+
+        if (quest.id != null
+                && !quest.id.isBlank()) {
+
+            return quest.id;
+        }
+
+        return "Quest";
+    }
 
     public static void announceEventCompletion(
             ServerPlayerEntity player,
@@ -34,42 +91,381 @@ public final class QuestNotifications {
             return;
         }
 
-        String title = quest.title == null
-            || quest.title.isBlank()
-                ? quest.id
-                : quest.title;
-
-        if (title == null || title.isBlank()) {
-            title = "an event quest";
-        }
-
-        Text message = Text.literal("[EVENT QUEST] ")
-            .formatted(Formatting.GOLD, Formatting.BOLD)
+        Text message = Text.empty()
             .append(
-                Text.literal(player.getGameProfile().getName())
+                Text.literal("[EVENT QUEST] ")
                     .formatted(
-                        Formatting.RESET,
-                        Formatting.GREEN
+                        Formatting.GOLD,
+                        Formatting.BOLD
                     )
+            )
+            .append(
+                Text.literal(
+                    player.getGameProfile().getName()
+                ).formatted(Formatting.GREEN)
             )
             .append(
                 Text.literal(" has completed ")
-                    .formatted(
-                        Formatting.RESET,
-                        Formatting.WHITE
-                    )
+                    .formatted(Formatting.WHITE)
             )
             .append(
-                Text.literal(title + "!")
-                    .formatted(
-                        Formatting.RESET,
-                        Formatting.YELLOW
-                    )
+                Text.literal(questTitle(quest) + "!")
+                    .formatted(Formatting.YELLOW)
             );
 
         server.getPlayerManager().broadcast(
             message,
             false
         );
+    }
+
+    // --------------------------------------------------
+    // MILESTONE DETECTION
+    // --------------------------------------------------
+
+    private static int highestCrossedMilestone(
+            int before,
+            int after,
+            int required) {
+
+        if (required <= 0 || after <= before) {
+            return 0;
+        }
+
+        int highest = 0;
+
+        for (int milestone : MILESTONES) {
+
+            long threshold =
+                (long) required * milestone;
+
+            if ((long) before * 100 < threshold
+                    && (long) after * 100 >= threshold) {
+
+                highest = milestone;
+            }
+        }
+
+        return highest;
+    }
+
+    private static BossBar.Color questColor(
+            QuestDefinition quest,
+            boolean complete) {
+
+        if (complete) {
+            return BossBar.Color.YELLOW;
+        }
+
+        if ("weekly".equalsIgnoreCase(quest.period)) {
+            return BossBar.Color.BLUE;
+        }
+
+        if ("event".equalsIgnoreCase(quest.period)) {
+            return BossBar.Color.PURPLE;
+        }
+
+        return BossBar.Color.GREEN;
+    }
+
+    public static void onProgress(
+            ServerPlayerEntity player,
+            QuestDefinition quest,
+            int before,
+            int after) {
+
+        if (player == null
+                || quest == null
+                || quest.required <= 0
+                || before >= quest.required
+                || after <= before) {
+
+            return;
+        }
+
+        MinecraftServer server = player.getServer();
+
+        if (server == null) {
+            return;
+        }
+
+        if (!server.isOnThread()) {
+
+            server.execute(() -> {
+
+                ServerPlayerEntity online =
+                    server.getPlayerManager()
+                        .getPlayer(player.getUuid());
+
+                if (online == player) {
+                    onProgress(
+                        player, quest, before, after
+                    );
+                }
+            });
+
+            return;
+        }
+
+        int milestone = highestCrossedMilestone(
+            before,
+            after,
+            quest.required
+        );
+
+        if (milestone == 0) {
+            return;
+        }
+
+        boolean complete = after >= quest.required;
+
+        if (complete) {
+            announceEventCompletion(player, quest);
+        }
+
+        Notice notice = new Notice(
+            quest.id,
+            questTitle(quest),
+            Math.min(after, quest.required),
+            quest.required,
+            milestone,
+            questColor(quest, complete),
+            complete
+        );
+
+        enqueue(player, notice);
+    }
+
+    // --------------------------------------------------
+    // NOTIFICATION QUEUE
+    // --------------------------------------------------
+
+    private static void enqueue(
+            ServerPlayerEntity player,
+            Notice notice) {
+
+        PlayerState state = STATES.computeIfAbsent(
+            player.getUuid(),
+            id -> new PlayerState()
+        );
+
+        // Keep only the newest pending notification
+        // for the same quest.
+
+        state.pending.removeIf(
+            existing -> java.util.Objects.equals(
+                existing.questId(),
+                notice.questId()
+            )
+        );
+
+        if (state.current == null) {
+
+            show(player, state, notice);
+            return;
+        }
+
+        // Completion notices take priority over
+        // ordinary milestone notifications.
+
+        if (notice.complete()
+                && !state.current.complete()) {
+
+            hide(state);
+            show(player, state, notice);
+            return;
+        }
+
+        // Bound the queue to prevent excessive
+        // memory use during simultaneous progress.
+
+        if (state.pending.size() >= MAX_PENDING) {
+
+            Notice removable = null;
+
+            for (Notice pending : state.pending) {
+
+                if (!pending.complete()) {
+                    removable = pending;
+                    break;
+                }
+            }
+
+            if (removable != null) {
+
+                state.pending.remove(removable);
+
+            } else if (notice.complete()) {
+
+                state.pending.pollFirst();
+
+            } else {
+
+                return;
+            }
+        }
+
+        state.pending.addLast(notice);
+    }
+
+    private static Notice nextNotice(
+            PlayerState state) {
+
+        Iterator<Notice> iterator =
+            state.pending.iterator();
+
+        while (iterator.hasNext()) {
+
+            Notice notice = iterator.next();
+
+            if (notice.complete()) {
+
+                iterator.remove();
+                return notice;
+            }
+        }
+
+        return state.pending.pollFirst();
+    }
+
+    // --------------------------------------------------
+    // NATIVE MINECRAFT BOSS BARS
+    // --------------------------------------------------
+
+    private static void show(
+            ServerPlayerEntity player,
+            PlayerState state,
+            Notice notice) {
+
+        String label = notice.complete()
+            ? "Quest Complete! - " + notice.title()
+            : notice.title()
+                + " - " + notice.milestone() + "%";
+
+        label += " ("
+            + notice.progress()
+            + "/"
+            + notice.required()
+            + ")";
+
+        Text title = Text.literal(label)
+            .formatted(Formatting.WHITE);
+
+        ServerBossBar bar = new ServerBossBar(
+            title,
+            notice.color(),
+            BossBar.Style.PROGRESS
+        );
+
+        float percent = Math.max(
+            0.0f,
+            Math.min(
+                1.0f,
+                (float) notice.progress()
+                    / notice.required()
+            )
+        );
+
+        bar.setPercent(percent);
+        bar.setDarkenSky(false);
+        bar.setDragonMusic(false);
+        bar.setThickenFog(false);
+        bar.addPlayer(player);
+
+        state.bar = bar;
+        state.current = notice;
+        state.remainingTicks = DISPLAY_TICKS;
+    }
+
+    private static void hide(
+            PlayerState state) {
+
+        if (state.bar != null) {
+
+            state.bar.clearPlayers();
+            state.bar = null;
+        }
+
+        state.current = null;
+        state.remainingTicks = 0;
+    }
+
+    // --------------------------------------------------
+    // SERVER TICK AND CLEANUP
+    // --------------------------------------------------
+
+    public static void tick(
+            MinecraftServer server) {
+
+        if (STATES.isEmpty()) {
+            return;
+        }
+
+        Iterator<Map.Entry<UUID, PlayerState>> iterator =
+            STATES.entrySet().iterator();
+
+        while (iterator.hasNext()) {
+
+            Map.Entry<UUID, PlayerState> entry =
+                iterator.next();
+
+            PlayerState state = entry.getValue();
+
+            ServerPlayerEntity player =
+                server.getPlayerManager()
+                    .getPlayer(entry.getKey());
+
+            if (player == null) {
+
+                hide(state);
+                state.pending.clear();
+                iterator.remove();
+                continue;
+            }
+
+            if (state.current != null) {
+
+                state.remainingTicks--;
+
+                if (state.remainingTicks > 0) {
+                    continue;
+                }
+
+                hide(state);
+            }
+
+            Notice next = nextNotice(state);
+
+            if (next == null) {
+
+                iterator.remove();
+
+            } else {
+
+                show(player, state, next);
+            }
+        }
+    }
+
+    public static void clearPlayer(UUID playerId) {
+
+        PlayerState state = STATES.remove(playerId);
+
+        if (state != null) {
+
+            hide(state);
+            state.pending.clear();
+        }
+    }
+
+    public static void clearAll() {
+
+        for (PlayerState state : STATES.values()) {
+
+            hide(state);
+            state.pending.clear();
+        }
+
+        STATES.clear();
     }
 }
