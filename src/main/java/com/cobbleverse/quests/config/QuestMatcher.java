@@ -166,12 +166,12 @@ public final class QuestMatcher {
                 return false;
             }
 
-            if (groupMatches) {
-                matchedAtLeastOne = true;
+            if (!requireAll && groupMatches) {
+                return true;
             }
         }
 
-        return requireAll || matchedAtLeastOne;
+        return requireAll;
     }
 
     private static boolean matchesCondition(
