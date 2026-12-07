@@ -176,7 +176,7 @@ public final class QuestSpeciesSelector extends Screen {
         );
 
         searchField.setDrawsBackground(false);
-        searchField.setEditableColor(INK);
+        searchField.setEditableColor(0xFFFFFFFF);
 
         searchField.setText(selection.getSearch());
 
@@ -767,7 +767,7 @@ private void renderHeader(DrawContext context) {
             SEARCH_W,
             SEARCH_H,
             BLUE,
-            WHITE
+            0xFF000000
         );
 
         drawPanel(
