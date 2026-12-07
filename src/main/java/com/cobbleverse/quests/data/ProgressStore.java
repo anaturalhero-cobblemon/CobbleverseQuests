@@ -1432,10 +1432,32 @@ boolean requiresImmediateSave = false;
 
         player.getInventory().markDirty();
 
-        if (isComplete(
-                progress,
-                quest,
-                bucket)) {
+        boolean retrievalComplete = isComplete(
+            progress,
+            quest,
+            bucket
+        );
+
+        int notificationBefore = Math.max(
+            0,
+            totalProgress - totalRemoved
+        );
+
+        int notificationAfter = retrievalComplete
+            ? quest.required
+            : Math.min(
+                totalProgress,
+                Math.max(0, quest.required - 1)
+            );
+
+        QuestNotifications.onProgress(
+            player,
+            quest,
+            notificationBefore,
+            notificationAfter
+        );
+
+        if (retrievalComplete) {
 
             player.sendMessage(
                 Text.literal(
