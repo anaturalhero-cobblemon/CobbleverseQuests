@@ -64,10 +64,10 @@ public final class QuestJournalScreen extends Screen {
     private static final int ESC_W = 32;
     private static final int ESC_H = 19;
 
-    private static final int ACTION_X = 298;
-    private static final int ACTION_Y = 293;
+    private static final int ACTION_X = 294;
+    private static final int ACTION_Y = 296;
     private static final int ACTION_W = 110;
-    private static final int ACTION_H = 21;
+    private static final int ACTION_H = 19;
 
     private static final int REWARD_X = 23;
     private static final int REWARD_Y = 267;
