@@ -5,7 +5,6 @@ import com.cobbleverse.quests.config.QuestDefinition;
 import com.cobbleverse.quests.data.ProgressStore;
 import com.cobbleverse.quests.data.QuestRotationStore;
 import com.cobbleverse.quests.data.QuestSchedule;
-import com.cobbleverse.quests.gui.QuestMenus;
 import com.google.gson.Gson;
 
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -377,19 +376,26 @@ public final class QuestJournalNetworking {
         );
     }
 
-    public static void openJournal(
-            ServerPlayerEntity player) {
+public static void openJournal(
+        ServerPlayerEntity player) {
 
-        if (ServerPlayNetworking.canSend(
-                player, JournalPayload.ID)) {
+    if (ServerPlayNetworking.canSend(
+            player, JournalPayload.ID)) {
 
-            sendJournal(player, true);
+        sendJournal(player, true);
 
-        } else {
-
-            QuestMenus.openPlayerMenu(player);
-        }
+        return;
     }
+
+    player.sendMessage(
+        net.minecraft.text.Text.literal(
+            "A compatible version of Cobbleverse Quests "
+                + "must be installed on your client "
+                + "to open the quest journal."
+        ),
+        false
+    );
+}
 
     public static void sendJournal(
             ServerPlayerEntity player) {
