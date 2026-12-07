@@ -268,10 +268,30 @@ public final class QuestNotifications {
             int before,
             int after) {
 
+        if (quest == null) {
+            return;
+        }
+
+        onProgress(
+            player,
+            quest,
+            before,
+            after,
+            quest.required
+        );
+    }
+
+    public static void onProgress(
+            ServerPlayerEntity player,
+            QuestDefinition quest,
+            int before,
+            int after,
+            int required) {
+
         if (player == null
                 || quest == null
-                || quest.required <= 0
-                || before >= quest.required
+                || required <= 0
+                || before >= required
                 || after <= before) {
 
             return;
@@ -293,7 +313,11 @@ public final class QuestNotifications {
 
                 if (online == player) {
                     onProgress(
-                        player, quest, before, after
+                        player,
+                        quest,
+                        before,
+                        after,
+                        required
                     );
                 }
             });
@@ -304,14 +328,14 @@ public final class QuestNotifications {
         int milestone = highestCrossedMilestone(
             before,
             after,
-            quest.required
+            required
         );
 
         if (milestone == 0) {
             return;
         }
 
-        boolean complete = after >= quest.required;
+        boolean complete = after >= required;
 
         if (complete) {
             announceEventCompletion(player, quest);
@@ -324,8 +348,8 @@ public final class QuestNotifications {
         Notice notice = new Notice(
             quest.id,
             questTitle(quest),
-            Math.min(after, quest.required),
-            quest.required,
+            Math.min(after, required),
+            required,
             milestone,
             questColor(quest, complete),
             complete
