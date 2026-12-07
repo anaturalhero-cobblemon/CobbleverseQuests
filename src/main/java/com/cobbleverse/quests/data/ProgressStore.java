@@ -71,7 +71,12 @@ public final class ProgressStore {
 
     private static MinecraftServer server;
 
-    private static boolean progressReady = false;
+   private static boolean progressReady = false;
+
+// Ordinary progress can be saved in batches.
+// Critical transactions continue to save immediately.
+
+private static boolean progressDirty = false;
 
     private ProgressStore() {}
 
@@ -94,11 +99,13 @@ public final class ProgressStore {
     // SAFE PROGRESS LOADING
     // --------------------------------------------------
 
-    public static synchronized void load() {
+public static synchronized void load() {
 
-        progressReady = false;
+    progressReady = false;
 
-        LAST_POSITIONS.clear();
+    progressDirty = false;
+
+    LAST_POSITIONS.clear();
 
         Map<UUID, PlayerProgress> temporary =
             new LinkedHashMap<>();
@@ -1571,6 +1578,30 @@ case "battle_trainer" -> {
     // SAFE PROGRESS SAVING
     // --------------------------------------------------
 
+    // Mark ordinary quest progress as pending.
+
+    private static void markDirty() {
+
+        if (progressReady) {
+
+            progressDirty = true;
+        }
+    }
+
+    // Save only when progress has changed.
+
+    public static synchronized void flushPending() {
+
+        if (!progressReady || !progressDirty) {
+
+            return;
+        }
+
+        saveInternal();
+    }
+
+    // Explicit saves remain immediate.
+
     public static synchronized void save() {
 
         saveInternal();
@@ -1656,11 +1687,13 @@ case "battle_trainer" -> {
                 );
             }
 
-            return true;
+progressDirty = false;
 
-        } catch (Exception exception) {
+return true;
 
-            progressReady = false;
+} catch (Exception exception) {
+
+    progressReady = false;
 
             CobbleverseQuests.LOGGER.error(
                 "Could not save player quest progress. "
