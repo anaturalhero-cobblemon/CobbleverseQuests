@@ -1512,24 +1512,84 @@ public static void clearLastPosition(
             bucket
         );
 
-        int notificationBefore = Math.max(
-            0,
-            totalProgress - totalRemoved
-        );
+        Map<String, Integer> notificationRequirements =
+            new HashMap<>();
 
-        int notificationAfter = retrievalComplete
-            ? quest.required
-            : Math.min(
-                totalProgress,
-                Math.max(0, quest.required - 1)
+        for (ItemRequirement requirement
+                : quest.itemRequirements) {
+
+            if (requirement == null
+                    || requirement.itemId == null
+                    || requirement.amount <= 0) {
+                continue;
+            }
+
+            notificationRequirements.merge(
+                requirement.itemId.toLowerCase(
+                    Locale.ROOT
+                ),
+                requirement.amount,
+                Math::max
+            );
+        }
+
+        long requiredTotal = 0;
+        long beforeTotal = 0;
+        long afterTotal = 0;
+
+        for (Map.Entry<String, Integer> entry
+                : notificationRequirements.entrySet()) {
+
+            String itemId = entry.getKey();
+            int amount = entry.getValue();
+
+            requiredTotal += amount;
+
+            int previous = previousTurnIns == null
+                ? 0
+                : previousTurnIns.getOrDefault(itemId, 0);
+
+            beforeTotal += Math.min(
+                amount,
+                Math.max(0, previous)
             );
 
-        QuestNotifications.onProgress(
-            player,
-            quest,
-            notificationBefore,
-            notificationAfter
+            afterTotal += Math.min(
+                amount,
+                Math.max(
+                    0,
+                    turnedIn.getOrDefault(itemId, 0)
+                )
+            );
+        }
+
+        int notificationRequired = (int) Math.min(
+            Integer.MAX_VALUE,
+            requiredTotal
         );
+
+        if (notificationRequired > 0) {
+
+            int notificationBefore = (int) Math.min(
+                beforeTotal,
+                notificationRequired - 1L
+            );
+
+            int notificationAfter = retrievalComplete
+                ? notificationRequired
+                : (int) Math.min(
+                    afterTotal,
+                    notificationRequired - 1L
+                );
+
+            QuestNotifications.onProgress(
+                player,
+                quest,
+                notificationBefore,
+                notificationAfter,
+                notificationRequired
+            );
+        }
 
         if (retrievalComplete) {
 
