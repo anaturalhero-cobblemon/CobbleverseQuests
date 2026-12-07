@@ -76,6 +76,15 @@ public final class QuestJournalScreen extends Screen {
 
     private List<QuestEntry> quests;
 
+    private List<QuestEntry> cachedQuestSource;
+
+    private List<QuestEntry> cachedVisibleQuests =
+        List.of();
+
+    private int cachedTab = -1;
+
+    private long cachedCompletedCount = 0;
+
     private int tab = 0;
     private int selected = 0;
     private int scroll = 0;
@@ -147,10 +156,24 @@ public final class QuestJournalScreen extends Screen {
 
     private List<QuestEntry> visibleQuests() {
 
-        return quests.stream()
-            .filter(q ->
-                TABS[tab].equalsIgnoreCase(q.period()))
-            .toList();
+        if (cachedQuestSource != quests
+                || cachedTab != tab) {
+
+            cachedVisibleQuests = quests.stream()
+                .filter(q ->
+                    TABS[tab].equalsIgnoreCase(q.period()))
+                .toList();
+
+            cachedCompletedCount =
+                cachedVisibleQuests.stream()
+                    .filter(QuestEntry::complete)
+                    .count();
+
+            cachedQuestSource = quests;
+            cachedTab = tab;
+        }
+
+        return cachedVisibleQuests;
     }
 
     private QuestEntry selectedQuest() {
@@ -858,9 +881,7 @@ public final class QuestJournalScreen extends Screen {
 
             List<QuestEntry> entries = visibleQuests();
 
-            long completed = entries.stream()
-                .filter(QuestEntry::complete)
-                .count();
+            long completed = cachedCompletedCount;
 
             if (entries.isEmpty()) {
 
