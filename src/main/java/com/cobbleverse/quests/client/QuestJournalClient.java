@@ -52,7 +52,8 @@ public final class QuestJournalClient
         // Register administrative Pokemon catalog
         // networking and connection lifecycle.
 
-        QuestSpeciesClient.register();
+QuestSpeciesClient.register();
+QuestTrainerClient.register();
 
 
         // Customizable Minecraft keybind.
