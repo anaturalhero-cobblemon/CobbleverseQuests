@@ -1024,8 +1024,13 @@ ProgressStore.recordBattleResult(
 ServerPlayConnectionEvents.DISCONNECT.register(
     (handler, server) -> {
 
-        WALK_REMAINDERS.remove(
-            handler.player.getUuid()
+        UUID playerId =
+            handler.player.getUuid();
+
+        WALK_REMAINDERS.remove(playerId);
+
+        ProgressStore.clearLastPosition(
+            playerId
         );
     }
 );
