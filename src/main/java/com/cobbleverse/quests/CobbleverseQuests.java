@@ -95,10 +95,14 @@ progressSaveTicks = 0;
     registerCobblemonEvents();
     registerFabricEvents();
 
-    LOGGER.info(
-        "Cobbleverse Quests {} initialized.",
-        "0.2.0"
-    );
+LOGGER.info(
+    "Cobbleverse Quests {} initialized.",
+    net.fabricmc.loader.api.FabricLoader.getInstance()
+        .getModContainer(MOD_ID)
+        .map(container -> container.getMetadata()
+            .getVersion().getFriendlyString())
+        .orElse("unknown")
+);
 }
 
     private void registerCommands() {
