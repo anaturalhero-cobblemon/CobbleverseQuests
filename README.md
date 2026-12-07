@@ -1,130 +1,293 @@
-# Cobbleverse Quests — development starter
 
-A server-side Fabric mod project targeting the user's Cobbleverse environment:
+# Cobbleverse Quests
 
-- Minecraft 1.21.1
-- Fabric Loader (project baseline 0.16.10; compatible with newer 1.21.1 loaders)
-- Fabric API 0.116.6+1.21.1
-- Cobblemon 1.8.0+1.21.1
-- Java 21 bytecode
+**Version 1.0.0 | Minecraft 1.21.1 | Fabric | Cobblemon 1.8**
 
-## Important status
+Cobbleverse Quests is a customizable quest system for Cobblemon servers, featuring a Pokémon FireRed-inspired interface, rotating quests, in-game administration, configurable rewards, and gameplay progression notifications.
 
-This is **source code / development starter 0.1.0**, not a tested production JAR. It has not been compiled against the exact Cobblemon 1.8.0 server binary in this environment. Build and test it on a separate local/test server before installing it on the live Bisect server. The Cobblemon event signatures are based on the published Cobblemon source API; confirm the dependency resolves and compile before deployment.
+Designed for the Cobbleverse modpack.
 
-## Server-only inventory UI
+## Features
 
-The quest menu uses Minecraft's built-in 6-row chest screen. The server supplies the inventory contents and a server-only mixin intercepts clicks, so players do not need this mod installed client-side. This avoids custom client screens and custom network packets. The server-only mixin is the critical part; test it with the exact Fabric Loader and Fabric API on the test server.
+### Player Quest Journal
+
+- Pokémon FireRed-inspired graphical interface.
+- Daily, weekly, and event quest tabs.
+- Individual quest descriptions and progress tracking.
+- Completed and claimed quest indicators.
+- In-game reward claiming.
+- Multi-item retrieval and partial item turn-ins.
+
+### In-Game Quest Administration
+
+- Create, edit, and delete quests.
+- Configure quest titles, descriptions, and categories.
+- Configure objectives and required quantities.
+- Configure daily, weekly, and event quests.
+- Configure reward commands.
+- Searchable Pokémon species selector.
+- Pokémon type filtering.
+- Searchable trainer selector.
+- RCT and TBCS trainer source filtering.
+- Manual trainer IDs and display names.
+
+### Quest Objectives
+
+- Catch any Pokémon.
+- Catch specific Pokémon species.
+- Catch Pokémon of specific types.
+- Catch Pokémon matching multiple conditions.
+- Win Pokémon battles.
+- Defeat wild Pokémon.
+- Defeat trainers.
+- Defeat specific RCT or TBCS trainers.
+- Win consecutive battles.
+- Retrieve specific items.
+- Walk blocks.
+- Break blocks.
+
+Multiple Pokémon conditions support ANY and ALL matching modes.
+
+Item retrieval quests support multiple item requirements and partial turn-ins. Items are matched using their registry IDs.
+
+### Quest Rotations
+
+- Automatic daily quest rotations.
+- Automatic weekly quest rotations.
+- Shared active quest selections across players.
+- Independent player progression.
+- Event quests independent of daily and weekly rotations.
+- Daily and weekly reset handling using the America/Los_Angeles time zone.
+
+### Gameplay Notifications
+
+Quest milestone notifications appear at:
+
+- 25% completion.
+- 50% completion.
+- 75% completion.
+- 100% completion.
+
+Boss bar colors:
+
+| Quest Type | Color |
+| --- | --- |
+| Daily | Green |
+| Weekly | Blue |
+| Event | Purple |
+| Completed | Gold / Yellow |
+
+Notifications display for approximately four seconds under normal server tick conditions.
+
+Simultaneous notifications are queued, with completion notifications receiving priority.
+
+Event quest completions are announced server-wide. Daily and weekly quest completions do not generate server-wide announcements.
+
+Milestone boss bars and event announcements can be enabled or disabled independently.
+
+### Progress and Reward Protection
+
+- Persistent player quest progress.
+- Persistent reward claim tracking.
+- Duplicate reward claim prevention.
+- Immediate saving of quest completions.
+- Immediate saving of reward claims and item turn-ins.
+- Periodic saving of ordinary quest progress.
+- Progress file backups.
+- Disconnect and shutdown save handling.
+
+### Performance
+
+- Batched Pokémon and trainer catalog networking.
+- Cached client-side search indexes.
+- Optimized quest journal filtering.
+- Reduced unnecessary movement processing.
+- Batched ordinary progress saves.
+- Notification queue limits and disconnect cleanup.
+
+## Requirements
+
+| Component | Version |
+| --- | --- |
+| Minecraft | 1.21.1 |
+| Mod Loader | Fabric |
+| Fabric Loader | 0.16.10 or newer |
+| Java | 21 or newer |
+| Fabric API | Compatible with Minecraft 1.21.1 |
+| Cobblemon | 1.8 series |
+
+Developed for Cobbleverse 1.8.
+
+Runtime testing was performed with Cobblemon 1.8.4 and Fabric Loader 0.19.5.
+
+RCT and TBCS integrations require their respective compatible mods for trainer-specific functionality.
+
+## Installation
+
+### Dedicated Server
+
+1. Stop the Minecraft server.
+2. Back up the server and existing quest configuration files.
+3. Remove any previous Cobbleverse Quests JAR from the mods folder.
+4. Place cobbleverse-quests-1.0.0.jar into the server mods folder.
+5. Start the server.
+6. Check the server console for initialization errors.
+7. Configure quests using the in-game administration interface.
+
+Do not install multiple versions of Cobbleverse Quests simultaneously.
+
+### Minecraft Client
+
+Install the matching Cobbleverse Quests JAR into the client's mods folder to access the custom graphical quest journal and administration interface.
+
+### Optional Client Installation
+
+Cobbleverse Quests is required on the server but optional on connecting clients.
+
+Players without the client mod can:
+
+- Join the server.
+- Play normally.
+- Earn quest progress.
+- Receive native boss bar notifications.
+- See event quest announcements.
+
+Players without the client mod cannot open the custom player quest journal.
+
+Installing the matching client mod restores access to the journal and previously earned quest progress.
 
 ## Commands
 
-- `/quests` — open the player quest menu.
-- `/questsadmin` — open the admin menu (permission level 2 / operator).
-- `/questsadmin reload` — reload `config/cobbleverse-quests/quests.json`.
+| Command | Description |
+| --- | --- |
+| /quests | Open the player quest journal. |
+| /questsadmin | Open the quest administration interface. |
+| /questsadmin reload | Reload quest configuration. |
+| /questtrainerdebug | Run trainer registry diagnostics. |
 
-Admin GUI controls in this first pass:
+Administrative commands are intended for authorized server administrators.
 
-- Left-click a quest: enable/disable it.
-- Right-click a quest: increase its required count by 1.
-- Click the writable book: create a new template catching quest.
-- Click the compass: reload the quest file.
+## Configuration
 
-The first admin GUI is deliberately a safe editor starter. It does not yet expose every field (title, objective, target, reward commands) in GUI controls; those remain editable in the JSON file until the richer editor step is implemented.
+Configuration and player data are stored in:
 
-## Config and data
+    config/cobbleverse-quests/
 
-The mod creates:
+Important files include:
 
-- `config/cobbleverse-quests/quests.json` — quest definitions.
-- `config/cobbleverse-quests/player-progress.json` — player progress and claim state.
+| File | Purpose |
+| --- | --- |
+| quests.json | Quest definitions. |
+| player-progress.json | Player progression and reward claims. |
+| player-progress.json.bak | Player progress backup. |
+| notifications.json | Gameplay notification settings. |
 
-Daily and weekly resets use UTC dates / ISO weeks. Progress is stored outside the world save in the server config folder; keep this file with your server backups.
+Keep the entire configuration directory when updating the mod or backing up the server.
 
-Each quest definition supports:
+Do not delete player-progress.json unless you intentionally want to remove stored player progression.
 
-```json
-{
-  "id": "daily_fire_10",
-  "title": "Fire Force Recruitment",
-  "description": "Catch 10 Fire-type Pokémon.",
-  "category": "catching",
-  "objective": "catch_type",
-  "target": "fire",
-  "required": 10,
-  "period": "daily",
-  "enabled": true,
-  "rewardCommands": ["give {player} cobblemon:poke_ball 10"]
-}
-```
+### Notification Configuration
 
-Reward commands run as the server console. Supported placeholders: `{player}` and `{uuid}`. Only put trusted admin-authored commands in the config.
-
-## Expanded quest definitions (development work-in-progress)
-
-Quest definitions now include `conditions`, `matchMode`, and `itemRequirements` fields.
-
-- Multiple species in one condition are alternatives (OR), e.g. Pikachu or Charmander.
-- Multiple types in one condition are alternatives (OR), e.g. Water or Fire.
-- Multiple condition groups use `matchMode: "ANY"` (one group matches) or `"ALL"` (every group matches).
-- Retrieval item requirements use exact registry IDs such as `minecraft:iron_ingot` or `cobblemon:poke_ball`; display names, lore, and enchantments are not used for matching. Multiple item requirement entries are intended to all be fulfilled.
-
-Example Pokémon condition configuration:
+The notifications.json file supports:
 
 ```json
 {
-  "objective": "catch_species",
-  "matchMode": "ANY",
-  "conditions": [
-    { "kind": "species", "values": ["cobblemon:pikachu", "cobblemon:charmander"] },
-    { "kind": "type", "values": ["water", "fire"] }
-  ]
+  "eventAnnouncements": true,
+  "milestoneBossBars": true
 }
 ```
 
-For `ALL`, a Pokémon must satisfy every group (for example, be one of the listed species AND be Fire-type). For `ANY`, matching either group is sufficient. A single Pokémon event increments the quest at most once.
+Set either option to false to disable that notification feature.
 
-**Important implementation status:** the data model and Pokémon condition matcher are present, and catch events are wired to the new multi-condition matcher. Retrieval quests now have a server-side inventory turn-in routine: clicking the retrieval quest in `/quests` removes only the exact registry-ID items still required, supports partial turn-ins across visits, tracks each required item separately, and lets the player claim the reward once all required items have been turned in. A complete admin GUI editor is not yet implemented. Multi-target battle event integration also remains to be verified against the exact Cobblemon 1.8.0 battle event API; the condition matcher supports battle objective definitions, but the battle event hook currently counts only untargeted wins. Do not treat this ZIP as a playable release.
+Use /questsadmin reload to reload notification settings.
 
-## Objective hooks in this starter
+### Reward Commands
 
-The first release is intentionally focused on these objectives:
+Quest rewards support configurable Minecraft commands executed by the server.
 
-- `catch_any`
-- `catch_species` (target can be a namespaced species identifier or its path, e.g. `cobblemon:pikachu` or `pikachu`)
-- `catch_type` (legacy single-target type tracking; multi-condition catch matching is also supported by the new condition model)
-- `battle_win` (player battle winners; wild-capture victory events are excluded; multi-target battle matching still needs event API integration)
-- `walk_blocks` (on-foot ground movement)
-- `block_break`
+Supported placeholders include:
 
-Breeding, egg-hatching, and fishing quests are intentionally out of scope and will not be included. The initial quest categories are catching, battling, exploration, and block gathering, with daily and weekly schedules.
+- {player} — Player username.
+- {uuid} — Player UUID.
 
-## Build
+Example:
 
-Use JDK 21 and Gradle 8.12.1 or import this folder as a Gradle project in IntelliJ IDEA. Then run:
+    give {player} cobblemon:poke_ball 10
+
+Only use trusted administrator-authored reward commands.
+
+## Updating
+
+When upgrading from an earlier version:
+
+1. Stop the server.
+2. Back up the existing configuration directory.
+3. Back up the previous mod JAR.
+4. Replace the old JAR with the new version.
+5. Update clients using the custom quest interface.
+6. Start the server and verify existing quest progression.
+
+Do not overwrite existing configuration or player data with fresh files unless intentionally resetting the quest system.
+
+## Building From Source
+
+Requirements:
+
+- JDK 21.
+- Gradle 8.12.1.
+- Internet access for build dependencies.
+
+Run:
 
 ```bash
-gradle build
+gradle clean build
 ```
 
-The output JAR will be in `build/libs/`.
+The compiled JAR is generated in:
 
-If Gradle is not installed, install Gradle 8.12.1 or generate a Gradle wrapper from the project using a local Gradle installation. The build targets Java 21 (`options.release = 21`).
+    build/libs/
 
-## Safe test procedure
+GitHub Actions can also be used to build the project and download the resulting artifact.
 
-1. Make a copy of the Cobbleverse server or create a separate test instance.
-2. Keep the existing live server `/mods` folder untouched.
-3. Build this project with JDK 21.
-4. Put the resulting JAR only in the test server's `/mods` folder.
-5. Start the test server and check `logs/latest.log` for mixin / entrypoint / Cobblemon linkage errors.
-6. Join with a normal, unmodified Minecraft client and test `/quests`, catching, battle wins, movement, block breaking, claiming, and admin controls.
-7. Only move the JAR and generated config to the live server after the test passes.
+## Testing Status
 
-## Project layout
+Version 1.0.0 completed functional runtime testing covering:
 
-- `CobbleverseQuests.java` — Fabric initializer, commands, event hooks.
-- `config/QuestConfig.java` — JSON quest definitions.
-- `data/ProgressStore.java` — persisted player progress and rewards.
-- `gui/QuestMenus.java` — player/admin chest menus.
-- `gui/QuestMenuInventory.java` — server-owned menu inventory marker.
-- `mixin/ScreenHandlerMixin.java` — server-only click interception for vanilla chest UI.
+- Server startup.
+- Player quest journal.
+- Quest administration.
+- Pokémon species selection.
+- Trainer selection.
+- General quest progression.
+- Pokémon catching.
+- Battle quests and consecutive wins.
+- RCT and TBCS trainer integration.
+- Multi-item retrieval.
+- Gameplay notifications.
+- Reward claiming and duplicate prevention.
+- Quest rotation configuration and reload behavior.
+- Optional client compatibility.
+- Progress saving and qualitative performance.
+
+Natural daily and weekly rollover, full restart persistence verification, and formal performance benchmarking remain deferred verification items.
+
+## Known Limitations
+
+- The custom player quest journal requires the matching client mod.
+- Trainer display names may fall back to registry IDs.
+- Ordinary incomplete quest progress is saved periodically rather than after every gameplay action.
+- An unexpected server crash may lose recently earned, unsaved ordinary quest progress.
+- Performance improvements have not been formally benchmarked.
+- Compatibility with other Minecraft versions and mod loaders is not guaranteed.
+
+## License
+
+MIT License.
+
+## Credits
+
+Cobbleverse Quests Project.
+
+Inspired by the Pokémon FireRed interface and designed for the Cobblemon and Cobbleverse communities.
+
+This is an independent community project and is not an official Pokémon, Nintendo, Game Freak, Cobblemon, or Cobbleverse release.
