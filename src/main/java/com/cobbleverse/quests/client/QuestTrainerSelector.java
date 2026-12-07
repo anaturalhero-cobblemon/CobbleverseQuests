@@ -455,13 +455,17 @@ public final class QuestTrainerSelector extends Screen {
 
         pendingInitialRequest = false;
 
-        if (QuestTrainerClient.refreshCatalog()) {
+if (QuestTrainerClient.refreshCatalog()) {
 
-            selection.syncCatalog();
+    pendingInitialSelection = false;
 
-            trainerScroll = 0;
+    selection.clearSelection();
 
-            clearActionMessage();
+    selection.syncCatalog();
+
+    trainerScroll = 0;
+
+    clearActionMessage();
 
         } else {
 
@@ -1398,49 +1402,57 @@ public final class QuestTrainerSelector extends Screen {
 
     // CONFIRMATION
 
-    private void confirm() {
+private void confirm() {
 
-        if (finished
-                || client == null
-                || client.player == null) {
+    if (finished
+            || client == null
+            || client.player == null
+            || client.getNetworkHandler() == null
+            || client.currentScreen != this) {
 
-            return;
-        }
-
-        if (selection.syncCatalog()) {
-
-            trainerScroll = 0;
-
-            applyInitialSelection();
-
-            clampScroll();
-        }
-
-        if (!selection.canConfirm()) {
-
-            showError(
-                selection.getConfirmationMessage()
-            );
-
-            return;
-        }
-
-        TrainerEntry confirmed =
-            selection.confirmSelection();
-
-        finished = true;
-
-        pendingInitialRequest = false;
-
-        pendingInitialSelection = false;
-
-        // Update only the parent's temporary draft.
-        // No quest mutation packets are sent here.
-
-        confirmationListener.accept(confirmed);
-
-        client.setScreen(parent);
+        return;
     }
+
+    if (selection.syncCatalog()) {
+
+        trainerScroll = 0;
+
+        applyInitialSelection();
+
+        clampScroll();
+
+        showError(
+            "Catalog changed. Review your selection."
+        );
+
+        return;
+    }
+
+    if (!selection.canConfirm()) {
+
+        showError(
+            selection.getConfirmationMessage()
+        );
+
+        return;
+    }
+
+    TrainerEntry confirmed =
+        selection.confirmSelection();
+
+    finished = true;
+
+    pendingInitialRequest = false;
+
+    pendingInitialSelection = false;
+
+    // Update only the parent's temporary draft.
+    // No quest mutation packets are sent here.
+
+    confirmationListener.accept(confirmed);
+
+    client.setScreen(parent);
+}
 
     // CANCELLATION
 
@@ -1458,12 +1470,21 @@ public final class QuestTrainerSelector extends Screen {
 
         pendingInitialSelection = false;
 
-        // Cancelling does not modify the parent draft.
+// Cancelling does not modify the parent draft.
 
-        if (client != null) {
+if (client != null
+        && client.currentScreen == this) {
 
-            client.setScreen(parent);
-        }
+    if (client.player != null
+            && client.getNetworkHandler() != null) {
+
+        client.setScreen(parent);
+
+    } else {
+
+        client.setScreen(null);
+    }
+}
     }
 
     @Override
