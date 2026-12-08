@@ -798,7 +798,20 @@ private void renderTitles(
             );
         }
     }
+private int readCount(int index){
 
+    int count=Integer.parseInt(
+        fields[index].getText()
+    );
+
+    if(count<1||count>100){
+        throw new IllegalArgumentException(
+            "Quest count must be between 1 and 100."
+        );
+    }
+
+    return count;
+}
     private JournalTitles readTitles(){
         JournalTitles t=new JournalTitles(
             fields[0].getText(),
@@ -816,8 +829,10 @@ private void renderTitles(
 
     private boolean valid(){
         try{
-            if(isTitles()){
-                readTitles();
+if(isTitles()){
+    readTitles();
+    readCount(4);
+    readCount(5);
 
             }else if(isWeight()){
                 weight();
@@ -998,9 +1013,12 @@ private void adjustCount(int index,int change){
 
         try{
             if(isTitles()){
-                edit=new SettingsEdit(
-                    "","",0,readTitles()
-                );
+edit=new SettingsEdit(
+    "","",0,
+    readTitles(),
+    readCount(4),
+    readCount(5)
+);
 
             }else if(isWeight()){
                 edit=new SettingsEdit(
@@ -1020,15 +1038,21 @@ private void adjustCount(int index,int change){
             return;
         }
 
-        AdminEditRequest r=new AdminEditRequest(
-            action,
-            quest==null?"":quest.id,
-            quest==null?"":quest.period,
-            quest==null
-                ?new Gson().toJson(titles)
-                :QuestAdminNetworking.revision(quest),
-            null,null,null,edit
-        );
+
+AdminEditRequest r=new AdminEditRequest(
+    isTitles()?"save_tab_settings":action,
+    quest==null?"":quest.id,
+    quest==null?"":quest.period,
+    quest==null
+        ?QuestAdminNetworking.tabSettingsRevision(
+            titles,
+            Integer.parseInt(initial[4]),
+            Integer.parseInt(initial[5])
+        )
+        :QuestAdminNetworking.revision(quest),
+    null,null,null,edit
+);
+
 
         if(!QuestAdminNetworking.fitsEditPacket(r)){
             status="Request too large.";
@@ -1053,7 +1077,7 @@ private void adjustCount(int index,int change){
             pending
             &&data.success()
             &&(quest==null
-                ?"Journal titles saved."
+  ?"Quest tab settings saved."
                 :"Quest settings saved."
             ).equals(data.message())
             &&(quest==null
