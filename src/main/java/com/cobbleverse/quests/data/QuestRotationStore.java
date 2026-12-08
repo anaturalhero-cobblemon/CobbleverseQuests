@@ -3,6 +3,7 @@ package com.cobbleverse.quests.data;
 import com.cobbleverse.quests.CobbleverseQuests;
 import com.cobbleverse.quests.config.QuestConfig;
 import com.cobbleverse.quests.config.QuestDefinition;
+import com.cobbleverse.quests.config.RotationSettings;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
@@ -35,8 +36,9 @@ public final class QuestRotationStore {
 
     private QuestRotationStore() {}
 
-    public static synchronized void load() {
-        ready = false;
+public static synchronized void load() {
+    RotationSettings.load();
+    ready = false;
         try {
             state = new RotationState();
             Files.createDirectories(FILE.getParent());
@@ -86,23 +88,141 @@ public final class QuestRotationStore {
         if (changed) save();
     }
 
+public static synchronized boolean reloadSettings() {
+
+    if (!RotationSettings.load()) {
+        return false;
+    }
+
+    return applyConfiguredCounts();
+}
+
+public static synchronized boolean applyConfiguredCounts() {
+
+    refresh();
+
+    if (!ready || !QuestConfig.isReady()) {
+        return false;
+    }
+
+    List<String> oldDaily =
+        new ArrayList<>(state.dailyIds);
+
+    List<String> oldWeekly =
+        new ArrayList<>(state.weeklyIds);
+
+    List<String> oldDailyHistory =
+        new ArrayList<>(state.dailyHistory);
+
+    List<String> oldWeeklyHistory =
+        new ArrayList<>(state.weeklyHistory);
+
+    boolean changed = resizeRotation(
+        "daily",
+        state.dailyIds,
+        state.dailyHistory
+    );
+
+    changed |= resizeRotation(
+        "weekly",
+        state.weeklyIds,
+        state.weeklyHistory
+    );
+
+    if (!changed) {
+        return true;
+    }
+
+    if (persist()) {
+        return true;
+    }
+
+    state.dailyIds = oldDaily;
+    state.weeklyIds = oldWeekly;
+    state.dailyHistory = oldDailyHistory;
+    state.weeklyHistory = oldWeeklyHistory;
+
+    return false;
+}
+
+private static boolean resizeRotation(
+        String period,
+        List<String> ids,
+        List<String> history) {
+
+    int limit = RotationSettings.countFor(period);
+
+    boolean changed = false;
+
+    for (String id : ids) {
+        if (!history.contains(id)) {
+            history.add(id);
+            changed = true;
+        }
+    }
+
+    while (ids.size() > limit) {
+        ids.remove(ids.size() - 1);
+        changed = true;
+    }
+
+    if (ids.size() < limit) {
+
+        List<String> additional = chooseAdditional(
+            period,
+            ids,
+            limit - ids.size()
+        );
+
+        for (String id : additional) {
+
+            ids.add(id);
+
+            if (!history.contains(id)) {
+                history.add(id);
+            }
+
+            changed = true;
+        }
+    }
+
+    return changed;
+}
+
+
     private static boolean pruneDisabled(List<String> ids, List<String> history) {
         boolean changed = false;
         for (String id : ids) if (!history.contains(id)) { history.add(id); changed = true; }
         return ids.removeIf(id -> { QuestDefinition q = QuestConfig.get(id); return q == null || !q.enabled; }) || changed;
     }
 
-    private static List<String> choose(String period) {
-        List<QuestDefinition> pool = new ArrayList<>();
-        for (QuestDefinition quest : QuestConfig.all()) {
-            if (quest.enabled && period.equalsIgnoreCase(quest.period)
-                && quest.selectionWeight > 0) {
-                pool.add(quest);
-            }
-        }
+private static List<String> choose(String period) {
+    return chooseAdditional(
+        period,
+        List.of(),
+        RotationSettings.countFor(period)
+    );
+}
 
-        List<String> selected = new ArrayList<>();
-        while (!pool.isEmpty() && selected.size() < ("weekly".equals(period) ? 10 : 5)) {
+private static List<String> chooseAdditional(
+        String period,
+        List<String> excluded,
+        int count) {
+
+    List<QuestDefinition> pool = new ArrayList<>();
+
+    for (QuestDefinition quest : QuestConfig.all()) {
+        if (quest.enabled
+                && period.equalsIgnoreCase(quest.period)
+                && quest.selectionWeight > 0
+                && !excluded.contains(quest.id)) {
+            pool.add(quest);
+        }
+    }
+
+    List<String> selected = new ArrayList<>();
+
+    while (!pool.isEmpty() && selected.size() < count) {
             long totalWeight = 0;
             for (QuestDefinition quest : pool) {
                 totalWeight += Math.max(0, quest.selectionWeight);
@@ -222,7 +342,10 @@ public final class QuestRotationStore {
         if (!daily && !"weekly".equals(quest.period)) return false;
         List<String> ids = daily ? state.dailyIds : state.weeklyIds;
         List<String> history = daily ? state.dailyHistory : state.weeklyHistory;
-        if (resolve(ids).size() >= (daily ? 6 : 10) || resolve(ids).stream().anyMatch(q -> q.id.equals(quest.id))) return false;
+if (resolve(ids).size() >= RotationSettings.countFor(quest.period)
+        || resolve(ids).stream().anyMatch(q -> q.id.equals(quest.id))) {
+    return false;
+}
         List<String> old = new ArrayList<>(ids);
         List<String> oldHistory = new ArrayList<>(history);
         for (String id : old) if (!history.contains(id)) history.add(id);
