@@ -30,6 +30,10 @@ Designed for the Cobbleverse modpack.
 - Searchable trainer selector.
 - RCT and TBCS trainer source filtering.
 - Manual trainer IDs and display names.
+- In-game Quest Settings window.
+- Customizable journal heading and tab names.
+- Configurable daily and weekly quest counts.
+- Live journal appearance preview.
 
 ### Quest Objectives
 
@@ -54,6 +58,12 @@ Item retrieval quests support multiple item requirements and partial turn-ins. I
 
 - Automatic daily quest rotations.
 - Automatic weekly quest rotations.
+- Default rotation limits of 5 daily and 10 weekly quests.
+- Configurable rotation limits from 1 to 100 quests per period.
+- Weighted random quest selection.
+- Immediate rotation resizing when quest counts are changed.
+- Existing player progression and reward claims are retained.
+- Actual active quest counts depend on the available eligible quests.
 - Shared active quest selections across players.
 - Independent player progression.
 - Event quests independent of daily and weekly rotations.
@@ -181,10 +191,41 @@ Important files include:
 | player-progress.json | Player progression and reward claims. |
 | player-progress.json.bak | Player progress backup. |
 | notifications.json | Gameplay notification settings. |
+| rotation-settings.json | Daily and weekly quest rotation limits. |
 
 Keep the entire configuration directory when updating the mod or backing up the server.
 
 Do not delete player-progress.json unless you intentionally want to remove stored player progression.
+
+### Quest Rotation Configuration
+
+The rotation-settings.json file supports:
+
+```json
+{
+  "dailyQuestCount": 5,
+  "weeklyQuestCount": 10
+}
+```
+
+Both values must be integers between 1 and 100.
+
+Administrators can change these values through the QUEST SETTINGS button in the in-game quest administration interface.
+
+Alternatively, edit rotation-settings.json and run:
+
+    /questsadmin reload
+
+Changes apply to the current rotation without requiring a server restart.
+
+Increasing a limit selects additional eligible quests using their configured selection weights. Decreasing a limit removes quests from the end of the active rotation.
+
+Existing player progress and reward claim records are retained.
+
+Daily and weekly quests that have been active during the current rotation remain protected against objective and reward modifications until that rotation expires.
+
+Event quests are not affected by these limits.
+
 
 ### Notification Configuration
 
@@ -251,7 +292,7 @@ GitHub Actions can also be used to build the project and download the resulting 
 
 ## Testing Status
 
-Version 1.0.0 completed functional runtime testing covering:
+Pre-release builds completed functional runtime testing covering:
 
 - Server startup.
 - Player quest journal.
@@ -268,6 +309,8 @@ Version 1.0.0 completed functional runtime testing covering:
 - Quest rotation configuration and reload behavior.
 - Optional client compatibility.
 - Progress saving and qualitative performance.
+
+The configurable rotation limits, Quest Settings interface, and final UI polish have passed compilation and are pending final combined runtime verification.
 
 Natural daily and weekly rollover, full restart persistence verification, and formal performance benchmarking remain deferred verification items.
 
