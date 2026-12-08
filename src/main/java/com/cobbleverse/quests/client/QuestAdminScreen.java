@@ -24,7 +24,15 @@ public final class QuestAdminScreen extends Screen {
     private static final int W = 420;
     private static final int H = 390;
     private com.cobbleverse.quests.config.JournalTitles titles = com.cobbleverse.quests.config.JournalTitles.DEFAULT;
+private int dailyQuestCount = 5;
+private int weeklyQuestCount = 10;
+    public int dailyQuestCount() {
+    return dailyQuestCount;
+}
 
+public int weeklyQuestCount() {
+    return weeklyQuestCount;
+}
     private static final int INK = 0xFF403D45;
     private static final int CREAM = 0xFFFFF8DC;
     private static final int RED = 0xFFE55A39;
@@ -156,7 +164,15 @@ public void requireRefresh() {
     
     public void applyAdminData(AdminData data) {
         if (data.titles() != null && data.titles().valid()) titles = data.titles();
+if (data.dailyQuestCount() >= 1
+        && data.dailyQuestCount() <= 100) {
+    dailyQuestCount = data.dailyQuestCount();
+}
 
+if (data.weeklyQuestCount() >= 1
+        && data.weeklyQuestCount() <= 100) {
+    weeklyQuestCount = data.weeklyQuestCount();
+}
         activeIds = data.activeIds() == null ? List.of() : List.copyOf(data.activeIds());
         updateQuests(data.quests());
 
@@ -791,7 +807,7 @@ private void openEditor() {
                 380, 14, 32, INK
             );
 
-            drawButton(context,"EDIT TITLES",258,8,118,19,GOLD,mutationsAvailable(),mx,my);
+            drawButton(context,"QUEST SETTINGS",258,8,118,19,GOLD,mutationsAvailable(),mx,my);
             int tabWidth = (W - 16) / 3;
 
             for (int i = 0; i < 3; i++) {
@@ -814,7 +830,10 @@ private void openEditor() {
                 );
 
                 centeredText(
-                    context, TABS[i] + (i < 2 ? " " + activeCount(i) + "/" + (i == 0 ? 6 : 10) : ""),
+                    context, TABS[i] + (i < 2
+    ? " " + activeCount(i) + "/"
+        + (i == 0 ? dailyQuestCount : weeklyQuestCount)
+    : ""),
                     x, 42, tabWidth - 2, INK
                 );
 
