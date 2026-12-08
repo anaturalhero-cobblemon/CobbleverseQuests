@@ -75,19 +75,23 @@ public final class QuestSettingsScreen extends Screen {
         this.titles=titles;
 
         if(isTitles()){
-            labels=new String[]{
-                "JOURNAL HEADING",
-                "DAILY TAB",
-                "WEEKLY TAB",
-                "EVENT TAB"
-            };
+labels=new String[]{
+    "JOURNAL HEADING",
+    "DAILY TAB",
+    "WEEKLY TAB",
+    "EVENT TAB",
+    "DAILY QUEST COUNT",
+    "WEEKLY QUEST COUNT"
+};
 
-            initial=new String[]{
-                titles.journal(),
-                titles.daily(),
-                titles.weekly(),
-                titles.event()
-            };
+initial=new String[]{
+    titles.journal(),
+    titles.daily(),
+    titles.weekly(),
+    titles.event(),
+    Integer.toString(parent.dailyQuestCount()),
+    Integer.toString(parent.weeklyQuestCount())
+};
 
         }else if(isWeight()){
             labels=new String[]{
@@ -180,7 +184,7 @@ public final class QuestSettingsScreen extends Screen {
 
         w=Math.min(420,width-12);
 
-        h=isSchedule()?350:isWeight()?250:330;
+h=isSchedule()?350:isWeight()?250:350;
 
         x=(width-w)/2;
         y=(height-h)/2;
@@ -214,9 +218,22 @@ public final class QuestSettingsScreen extends Screen {
                 fw=w-88;
                 max=5;
 
-            }else{
-                fy=y+65+i*36;
-            }
+}else if(isTitles()&&i>=4){
+
+    int half=(w-44)/2;
+
+    int start=i==4
+        ?x+16
+        :x+28+half;
+
+    fx=start+26;
+    fy=y+213;
+    fw=half-52;
+    max=3;
+
+}else{
+    fy=y+55+i*34;
+}
 
             TextFieldWidget field=new TextFieldWidget(
                 textRenderer,
@@ -227,11 +244,15 @@ public final class QuestSettingsScreen extends Screen {
             field.setMaxLength(max);
             field.setEditableColor(WHITE);
 
-            if(isWeight()){
-                field.setTextPredicate(
-                    v->v.matches("[0-9]{0,5}")
-                );
-            }
+if(isWeight()){
+    field.setTextPredicate(
+        v->v.matches("[0-9]{0,5}")
+    );
+}else if(isTitles()&&i>=4){
+    field.setTextPredicate(
+        v->v.matches("[0-9]{0,3}")
+    );
+}
 
             field.setText(values[i]);
 
@@ -365,10 +386,13 @@ public final class QuestSettingsScreen extends Screen {
         for(int i=0;i<fields.length;i++){
             TextFieldWidget f=fields[i];
 
-            bold(
-                c,labels[i],
-                f.getX(),f.getY()-12
-            );
+bold(
+    c,labels[i],
+    isTitles()&&i>=4
+        ?f.getX()-26
+        :f.getX(),
+    f.getY()-12
+);
 
             f.render(c,mx,my,delta);
 
@@ -410,7 +434,7 @@ public final class QuestSettingsScreen extends Screen {
         );
 
         String heading=isTitles()
-            ?"EDIT JOURNAL TITLES"
+?"QUEST SETTINGS"
             :isWeight()
                 ?"EDIT SELECTION WEIGHT"
                 :"EDIT EVENT SCHEDULE";
@@ -683,10 +707,36 @@ public final class QuestSettingsScreen extends Screen {
         );
     }
 
-    private void renderTitles(
-        DrawContext c,int mx,int my
-    ){
-        int py=y+207;
+
+private void renderTitles(
+    DrawContext c,int mx,int my
+){
+
+    for(int i=4;i<6;i++){
+
+        TextFieldWidget f=fields[i];
+
+        button(
+            c,"-",
+            f.getX()-26,
+            f.getY(),
+            22,
+            LIGHT_BLUE,
+            editable(),mx,my
+        );
+
+        button(
+            c,"+",
+            f.getX()+f.getWidth()+4,
+            f.getY(),
+            22,
+            LIGHT_BLUE,
+            editable(),mx,my
+        );
+    }
+
+    int py=y+238;
+
 
         panel(
             c,x+16,py,w-32,66,WHITE
@@ -793,7 +843,26 @@ public final class QuestSettingsScreen extends Screen {
             return false;
         }
     }
+private void adjustCount(int index,int change){
 
+    if(!editable())return;
+
+    int n=1;
+
+    try{
+        n=Integer.parseInt(
+            fields[index].getText()
+        );
+    }catch(NumberFormatException ignored){}
+
+    n=Math.max(1,Math.min(100,n+change));
+
+    fields[index].setText(
+        Integer.toString(n)
+    );
+
+    discard=false;
+}
     private void adjustWeight(int change){
         if(!editable())return;
 
@@ -833,6 +902,33 @@ public final class QuestSettingsScreen extends Screen {
 
             return true;
         }
+
+        if(isTitles()){
+
+            for(int i=4;i<6;i++){
+
+                TextFieldWidget f=fields[i];
+
+                if(hit(
+                    mx,my,
+                    f.getX()-26,
+                    f.getY(),22,20
+                )){
+                    adjustCount(i,-1);
+                    return true;
+                }
+
+                if(hit(
+                    mx,my,
+                    f.getX()+f.getWidth()+4,
+                    f.getY(),22,20
+                )){
+                    adjustCount(i,1);
+                    return true;
+                }
+            }
+        }
+
 
         if(isSchedule()){
             if(hit(mx,my,x+16,y+132,w-32,14)){
