@@ -526,8 +526,7 @@ if(draft!=null){
 
     c.drawText(
         textRenderer,
-        Text.literal("OBJECTIVE")
-            .formatted(net.minecraft.util.Formatting.BOLD),
+Text.literal("OBJECTIVE"),
         16,78,INK,false
     );
 
@@ -816,8 +815,7 @@ borderedPanel(c,16,290,428,36,BLUE,0xFFC5E5F3,0xFFFFFFFF);
 
 c.drawText(
     textRenderer,
-    Text.literal("OBJECTIVE PREVIEW")
-        .formatted(net.minecraft.util.Formatting.BOLD),
+Text.literal("OBJECTIVE PREVIEW"),
     25,297,INK,false
 );
 
