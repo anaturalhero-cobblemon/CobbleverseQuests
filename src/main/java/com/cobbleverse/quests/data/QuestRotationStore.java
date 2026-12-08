@@ -53,8 +53,13 @@ public static synchronized void load() {
             if (state.weeklyIds == null) state.weeklyIds = new ArrayList<>();
             if (state.dailyHistory == null) state.dailyHistory = new ArrayList<>();
             if (state.weeklyHistory == null) state.weeklyHistory = new ArrayList<>();
-            ready = true;
-            refresh();
+ready = true;
+
+if (!applyConfiguredCounts()) {
+    CobbleverseQuests.LOGGER.warn(
+        "Could not apply configured quest rotation counts."
+    );
+}
         } catch (Exception exception) {
             CobbleverseQuests.LOGGER.error("Could not load quest rotation state.", exception);
         }
