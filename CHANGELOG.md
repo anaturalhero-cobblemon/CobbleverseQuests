@@ -30,6 +30,12 @@ The first stable release of Cobbleverse Quests, designed for Minecraft 1.21.1, F
 - RCT and TBCS trainer source filters.
 - Manual trainer ID and display name configuration.
 - Trainer registry diagnostics.
+- Unified Quest Settings window.
+- Editable journal heading and tab names.
+- Configurable daily and weekly quest counts.
+- Direct numeric input and increment/decrement controls.
+- Live journal appearance preview.
+- Settings revision checks to prevent conflicting edits.
 
 ### Added - Quest Objectives
 
@@ -66,6 +72,14 @@ The first stable release of Cobbleverse Quests, designed for Minecraft 1.21.1, F
 - Independent player progress tracking.
 - Event quests independent of daily and weekly rotations.
 - America/Los_Angeles reset time zone.
+- Default limits of 5 daily and 10 weekly quests.
+- Configurable limits from 1 to 100 quests per period.
+- Persistent rotation-settings.json configuration.
+- Immediate resizing of active rotations.
+- Weighted selection of additional eligible quests.
+- Dynamic rotation counts in the administration interface.
+- Preservation of existing progress and reward claim records.
+- Retained objective and reward editing protections.
 
 ### Added - Gameplay Notifications
 
@@ -118,6 +132,10 @@ The first stable release of Cobbleverse Quests, designed for Minecraft 1.21.1, F
 - Improved quest journal action button alignment.
 - Consistent species and trainer selector layouts.
 - Searchable and scrollable selection lists.
+- Centered daily, weekly, and event tabs.
+- Matching tab rendering and interaction areas.
+- Centered tabs in the journal settings preview.
+- Consistent non-bold objective and reward preview headings.
 
 ### Changed - Client Compatibility
 
@@ -167,7 +185,7 @@ Completed functional testing of:
 - Optional client compatibility.
 - Progress saving and qualitative performance.
 
-No unresolved bugs were reported during the completed functional testing stages.
+The configurable rotation limits, Quest Settings interface, and final UI polish have passed compilation and are pending final combined runtime verification.
 
 ### Known Limitations
 
