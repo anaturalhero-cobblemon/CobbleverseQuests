@@ -144,9 +144,28 @@ dispatcher.register(
                          com.cobbleverse.quests.notification
                         .QuestNotifications.loadConfig();
         com.cobbleverse.quests.config.JournalTitles.load();
-                    QuestRotationStore.refresh();
-                    context.getSource().sendFeedback(() -> Text.literal("Cobbleverse Quests configuration reloaded."), true);
-                    return 1;
+
+if (!QuestRotationStore.reloadSettings()) {
+
+    context.getSource().sendError(
+        Text.literal(
+            "Could not apply quest rotation settings. "
+                + "Check the server console."
+        )
+    );
+
+    return 0;
+}
+
+context.getSource().sendFeedback(
+    () -> Text.literal(
+        "Cobbleverse Quests configuration reloaded."
+    ),
+    true
+);
+
+return 1;
+
                 })));
         });
     }
