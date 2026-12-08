@@ -808,11 +808,12 @@ private void openEditor() {
             );
 
             drawButton(context,"QUEST SETTINGS",258,8,118,19,GOLD,mutationsAvailable(),mx,my);
-            int tabWidth = (W - 16) / 3;
+int tabWidth = (W - 16) / 3;
+int tabStart = (W - (3 * tabWidth - 2)) / 2;
 
-            for (int i = 0; i < 3; i++) {
+for (int i = 0; i < 3; i++) {
 
-                int x = 8 + i * tabWidth;
+    int x = tabStart + i * tabWidth;
 
                 boolean hovered = inside(
                     mx, my,
@@ -1011,10 +1012,10 @@ private void openEditor() {
             drawText(context, QuestUiStyle.fit(textRenderer,"ID: " + quest.id + " | Weight: " + quest.selectionWeight,506),0,0,INK);
             context.getMatrices().pop();
             panel(context,16,221,388,30,BLUE,0xFFC5E5F3,CREAM);
-            context.drawText(textRenderer,Text.literal("OBJECTIVE").formatted(net.minecraft.util.Formatting.BOLD),23,226,INK,false);
+            context.drawText(textRenderer,Text.literal("OBJECTIVE"),23,226,INK,false);
             drawText(context,QuestUiStyle.fit(textRenderer,objectiveSummary(quest),374),23,237,INK);
             panel(context,16,254,388,40,BLUE,0xFFC5E5F3,CREAM);
-            context.drawText(textRenderer,Text.literal("REWARDS").formatted(net.minecraft.util.Formatting.BOLD),23,259,INK,false);
+            context.drawText(textRenderer,Text.literal("REWARDS"),23,259,INK,false);
             int rx=23, shown=0;
             if(quest.rewardCommands!=null) for(String raw:quest.rewardCommands){
                 if(shown>=3 || rx>300) break;
@@ -1230,12 +1231,12 @@ private void openEditor() {
         }
 
         int tabWidth = (W - 16) / 3;
-
+int tabStart = (W - (3 * tabWidth - 2)) / 2;
         for (int i = 0; i < 3; i++) {
 
             if (inside(
                     mx, my,
-                    8 + i * tabWidth, 35,
+                   tabStart + i * tabWidth, 35,
                     tabWidth - 2, 23)) {
 
                 changeTab(i);
