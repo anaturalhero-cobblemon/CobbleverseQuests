@@ -760,7 +760,8 @@ private void renderTitles(
             x+30,py+25,WHITE,false
         );
 
-        int tw=(w-56)/3;
+int tw=(w-56)/3;
+int tabStart=x+(w-(3*tw+8))/2;
 
         int[] fills={
             0xff83c56c,
@@ -781,7 +782,7 @@ private void renderTitles(
         };
 
         for(int i=0;i<3;i++){
-            int tx=x+24+i*(tw+4);
+            int tx=tabStart+i*(tw+4);
 
             QuestUiStyle.borderedPanel(
                 c,tx,py+42,tw,18,
