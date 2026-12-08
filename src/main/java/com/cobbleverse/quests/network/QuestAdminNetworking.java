@@ -731,6 +731,154 @@ public static String tabSettingsRevision(
             completeChange(player, action, "", "Journal titles saved."); return;
         }
 
+        if ("save_tab_settings".equals(action)) {
+
+            SettingsEdit settings = request.settings();
+
+            JournalTitles oldTitles =
+                JournalTitles.current();
+
+            int oldDaily =
+                RotationSettings.dailyQuestCount();
+
+            int oldWeekly =
+                RotationSettings.weeklyQuestCount();
+
+            String revision = tabSettingsRevision(
+                oldTitles,
+                oldDaily,
+                oldWeekly
+            );
+
+            if (!revision.equals(
+                    request.expectedRevision())) {
+
+                sendResult(
+                    player,
+                    false,
+                    "",
+                    "Settings changed. Refresh and try again."
+                );
+
+                return;
+            }
+
+            if (settings == null
+                    || settings.titles() == null
+                    || !settings.titles().valid()
+                    || !RotationSettings.validCounts(
+                        settings.dailyQuestCount(),
+                        settings.weeklyQuestCount())) {
+
+                sendResult(
+                    player,
+                    false,
+                    "",
+                    "Invalid quest tab settings."
+                );
+
+                return;
+            }
+
+            int daily = settings.dailyQuestCount();
+            int weekly = settings.weeklyQuestCount();
+
+            boolean titlesChanged =
+                !oldTitles.equals(settings.titles());
+
+            boolean countsChanged =
+                daily != oldDaily
+                || weekly != oldWeekly;
+
+            if (titlesChanged
+                    && !JournalTitles.save(
+                        settings.titles())) {
+
+                sendResult(
+                    player,
+                    false,
+                    "",
+                    "Could not save journal titles."
+                );
+
+                return;
+            }
+
+            if (countsChanged
+                    && !RotationSettings.save(
+                        daily,
+                        weekly)) {
+
+                boolean restored =
+                    !titlesChanged
+                    || JournalTitles.save(oldTitles);
+
+                if (!restored) {
+
+                    CobbleverseQuests.LOGGER.error(
+                        "Could not restore journal titles "
+                            + "after rotation settings save failed."
+                    );
+                }
+
+                sendResult(
+                    player,
+                    false,
+                    "",
+                    restored
+                        ? "Could not save rotation settings."
+                        : "Partial save. Check server console."
+                );
+
+                return;
+            }
+
+            if (countsChanged
+                    && !QuestRotationStore
+                        .applyConfiguredCounts()) {
+
+                boolean countsRestored =
+                    RotationSettings.save(
+                        oldDaily,
+                        oldWeekly
+                    );
+
+                boolean titlesRestored =
+                    !titlesChanged
+                    || JournalTitles.save(oldTitles);
+
+                if (!countsRestored
+                        || !titlesRestored) {
+
+                    CobbleverseQuests.LOGGER.error(
+                        "Could not fully restore "
+                            + "quest tab settings."
+                    );
+                }
+
+                sendResult(
+                    player,
+                    false,
+                    "",
+                    countsRestored && titlesRestored
+                        ? "Could not resize quest rotation."
+                        : "Partial save. Check server console."
+                );
+
+                return;
+            }
+
+            completeChange(
+                player,
+                action,
+                "",
+                "Quest tab settings saved."
+            );
+
+            return;
+        }
+
+
         // Create a disabled quest draft.
 
         if ("create".equals(action)) {
