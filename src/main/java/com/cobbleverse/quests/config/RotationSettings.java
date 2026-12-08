@@ -11,6 +11,8 @@ import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.AtomicMoveNotSupportedException;
 
 public final class RotationSettings {
 
@@ -61,6 +63,100 @@ public final class RotationSettings {
             : dailyQuestCount;
     }
 
+    public static boolean validCounts(
+            int daily,
+            int weekly) {
+
+        return daily >= 1
+            && daily <= MAX_QUESTS
+            && weekly >= 1
+            && weekly <= MAX_QUESTS;
+    }
+
+    public static synchronized boolean save(
+            int daily,
+            int weekly) {
+
+        if (!validCounts(daily, weekly)) {
+            return false;
+        }
+
+        Path temp = null;
+
+        try {
+
+            Files.createDirectories(
+                FILE.getParent()
+            );
+
+            Settings settings = new Settings();
+
+            settings.dailyQuestCount = daily;
+            settings.weeklyQuestCount = weekly;
+
+            temp = Files.createTempFile(
+                FILE.getParent(),
+                "rotation-settings",
+                ".tmp"
+            );
+
+            try (Writer writer =
+                    Files.newBufferedWriter(temp)) {
+
+                GSON.toJson(settings, writer);
+            }
+
+            try {
+
+                Files.move(
+                    temp,
+                    FILE,
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING
+                );
+
+            } catch (
+                    AtomicMoveNotSupportedException e) {
+
+                Files.move(
+                    temp,
+                    FILE,
+                    StandardCopyOption.REPLACE_EXISTING
+                );
+            }
+
+            dailyQuestCount = daily;
+            weeklyQuestCount = weekly;
+
+            CobbleverseQuests.LOGGER.info(
+                "Saved quest rotation settings: daily={}, weekly={}",
+                daily,
+                weekly
+            );
+
+            return true;
+
+        } catch (Exception exception) {
+
+            CobbleverseQuests.LOGGER.error(
+                "Could not save rotation settings.",
+                exception
+            );
+
+            return false;
+
+        } finally {
+
+            if (temp != null) {
+
+                try {
+                    Files.deleteIfExists(temp);
+                } catch (Exception ignored) {}
+            }
+        }
+    }
+
+
     public static synchronized boolean load() {
 
         try {
@@ -103,10 +199,9 @@ public final class RotationSettings {
                 );
             }
 
-            if (settings.dailyQuestCount < 1
-                    || settings.dailyQuestCount > MAX_QUESTS
-                    || settings.weeklyQuestCount < 1
-                    || settings.weeklyQuestCount > MAX_QUESTS) {
+if (!validCounts(
+        settings.dailyQuestCount,
+        settings.weeklyQuestCount)) {
 
                 throw new IllegalArgumentException(
                     "Quest counts must be between 1 and "
