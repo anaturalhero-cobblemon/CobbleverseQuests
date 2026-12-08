@@ -1394,8 +1394,7 @@ panel(
 
 context.drawText(
     textRenderer,
-    Text.literal("CURRENT OBJECTIVE")
-        .formatted(net.minecraft.util.Formatting.BOLD),
+Text.literal("CURRENT OBJECTIVE"),
     25, 258,
     INK,
     false
