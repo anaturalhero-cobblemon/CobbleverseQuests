@@ -13,6 +13,7 @@ import com.cobbleverse.quests.gui.QuestMenus;
 import com.google.gson.Gson;
 import com.cobbleverse.quests.config.ItemRequirement;
 import com.cobbleverse.quests.config.JournalTitles;
+import com.cobbleverse.quests.config.RotationSettings;
 import com.cobbleverse.quests.data.QuestSchedule;
 import net.minecraft.registry.Registries;
 import net.minecraft.item.Items;
@@ -136,14 +137,17 @@ public final class QuestAdminNetworking {
     // ADMINISTRATIVE DATA
     // --------------------------------------------------
 
-    public record AdminData(
-        boolean openScreen,
-        List<QuestDefinition> quests,
-        String selectedQuestId,
-        String message,
-        boolean success,
-        List<String> activeIds, JournalTitles titles
-    ) {}
+public record AdminData(
+    boolean openScreen,
+    List<QuestDefinition> quests,
+    String selectedQuestId,
+    String message,
+    boolean success,
+    List<String> activeIds,
+    JournalTitles titles,
+    int dailyQuestCount,
+    int weeklyQuestCount
+) {}
 
     public record BasicEdit(
         String title,
@@ -206,7 +210,44 @@ public record ObjectiveEdit(
 }
 
 
-    public record SettingsEdit(String start, String end, int weight, JournalTitles titles) {}
+
+public record SettingsEdit(
+    String start,
+    String end,
+    int weight,
+    JournalTitles titles,
+    int dailyQuestCount,
+    int weeklyQuestCount
+) {
+
+    public SettingsEdit(
+            String start,
+            String end,
+            int weight,
+            JournalTitles titles) {
+
+        this(
+            start,
+            end,
+            weight,
+            titles,
+            0,
+            0
+        );
+    }
+}
+
+public static String tabSettingsRevision(
+        JournalTitles titles,
+        int daily,
+        int weekly) {
+
+    return GSON.toJson(titles)
+        + "|" + daily
+        + "|" + weekly;
+}
+
+
 
     public record AdminEditRequest(
         String action,
@@ -1546,14 +1587,22 @@ if (!registeredTrainer.valid()) {
             return;
         }
 
-        AdminData data = new AdminData(
-            openScreen,
-            QuestConfig.all(),
-            selectedQuestId,
-            message,
-            success,
-            QuestRotationStore.active().stream().map(q -> q.id).toList(), JournalTitles.current()
-        );
+
+AdminData data = new AdminData(
+    openScreen,
+    QuestConfig.all(),
+    selectedQuestId,
+    message,
+    success,
+    QuestRotationStore.active()
+        .stream()
+        .map(q -> q.id)
+        .toList(),
+    JournalTitles.current(),
+    RotationSettings.dailyQuestCount(),
+    RotationSettings.weeklyQuestCount()
+);
+
 
         String json = GSON.toJson(data);
 
