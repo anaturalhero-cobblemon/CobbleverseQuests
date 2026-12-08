@@ -569,7 +569,7 @@ public final class QuestJournalScreen extends Screen {
             QuestEntry quest,
             double mx, double my) {
 
-        context.drawText(textRenderer,Text.literal("REWARDS").formatted(net.minecraft.util.Formatting.BOLD),23,258,INK,false);
+        context.drawText(textRenderer,Text.literal("REWARDS"),23,258,INK,false);
 
         List<RewardEntry> items = rewards(quest);
 
@@ -832,11 +832,12 @@ public final class QuestJournalScreen extends Screen {
                 ESC_X, ESC_Y + 6, ESC_W, INK
             );
 
-            int tabWidth = (W - 16) / 3;
+int tabWidth = (W - 16) / 3;
+int tabStart = (W - (3 * tabWidth - 2)) / 2;
 
-            for (int i = 0; i < 3; i++) {
+for (int i = 0; i < 3; i++) {
 
-                int x = 8 + i * tabWidth;
+    int x = tabStart + i * tabWidth;
 
                 boolean hovered = inside(
                     mx, my,
@@ -1055,7 +1056,7 @@ public final class QuestJournalScreen extends Screen {
 
 
                 panel(context,16,218,388,32,BLUE,0xFFC5E5F3,CREAM);
-                context.drawText(textRenderer,Text.literal("OBJECTIVE").formatted(net.minecraft.util.Formatting.BOLD),23,223,INK,false);
+                context.drawText(textRenderer,Text.literal("OBJECTIVE"),23,223,INK,false);
                 String summary = quest.progressSummary();
                 drawText(context,QuestUiStyle.fit(textRenderer,summary == null ? "" : summary,250),23,235,INK);
                 drawProgress(context,quest,280,235,115);
@@ -1289,12 +1290,12 @@ public final class QuestJournalScreen extends Screen {
             }
 
             int tabWidth = (W - 16) / 3;
-
+int tabStart = (W - (3 * tabWidth - 2)) / 2;
             for (int i = 0; i < 3; i++) {
 
                 if (inside(
                         mx, my,
-                        8 + i * tabWidth, 35,
+                        tabStart + i * tabWidth, 35,
                         tabWidth - 2, 23)) {
 
                     changeTab(i);
