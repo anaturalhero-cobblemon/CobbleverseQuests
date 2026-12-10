@@ -1597,7 +1597,7 @@ if (!registeredTrainer.valid()) {
         if (rewards) {
             if (original.rewardCommands != null && original.rewardCommands.stream().anyMatch(raw -> !isSimpleItemReward(raw))) { sendResult(player, false, id, "Custom reward commands must be edited in quests.json."); return; }
             updated.rewardCommands = new ArrayList<>();
-            for (ItemRequirement item : clean) updated.rewardCommands.add("minecraft:give {player} " + item.itemId + " " + item.amount);
+            for (ItemRequirement item : clean) updated.rewardCommands.add("give {player} " + item.itemId + " " + item.amount);
 } else {
     updated.objective = "retrieval";
     updated.target = "*";
